@@ -1,0 +1,12 @@
+<resources>
+    <string name="editor_location">Location</string>
+    <string name="editor_choose_place">Choose a location</string>
+    <string name="editor_start_time">Start time</string>
+    <string name="editor_allowed_window">Allowed window</string>
+    <string name="editor_repeat">Repeat</string>
+    <string name="editor_once">One time</string>
+    <string name="editor_photo">Require photo check-in</string>
+    <string name="editor_ai">Use AI photo verification</string>
+    <string name="editor_help">More information</string>
+    <string name="editor_done">Done</string>
+</resources>

@@ -1,0 +1,18 @@
+<resources>
+    <string name="plan_day">計劃每一天，慢慢成為更好的自己。</string>
+    <string name="growing_together">陪你一起成長</string>
+    <string name="show_here">記錄你到達的這一刻</string>
+    <string name="saved_place">目標地點</string>
+    <string name="location_preview">地點預覽，點按可在地圖上查看。</string>
+    <string name="remaining">剩餘時間</string>
+    <string name="verified_at">已驗證 · %1$s</string>
+    <string name="at_goal">已到達目標地點</string>
+    <string name="your_progress">看看你累積的進步！</string>
+    <string name="showing_up">每次堅持，都是進步！</string>
+    <string name="week">週</string>
+    <string name="month">月</string>
+    <string name="goals_today">今天的目標</string>
+    <string name="time_left">%1$d時 %2$d分</string>
+    <string name="opens_later">%1$s 開始</string>
+    <plurals name="checkins_count"><item quantity="other">%1$d 次打卡</item></plurals>
+</resources>

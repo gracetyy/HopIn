@@ -17,7 +17,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import hk.hku.hopin.R
 import hk.hku.hopin.domain.*
 import hk.hku.hopin.ui.AppError
@@ -31,13 +33,16 @@ import androidx.compose.ui.platform.LocalConfiguration
 @Composable fun currentLocale(): Locale = LocalConfiguration.current.locales[0]
 @Composable fun timeLabel(time: LocalTime): String = time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(currentLocale()))
 @Composable fun timeLabel(instant: Instant, zone: ZoneId): String = timeLabel(instant.atZone(zone).toLocalTime())
-@Composable fun dateLabel(date: LocalDate): String = date.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(currentLocale()))
+@Composable fun dateLabel(date: LocalDate): String {
+    val locale = currentLocale()
+    return date.format(DateTimeFormatter.ofPattern(if (locale.language == "zh") "M月d日 EEE" else "EEE, MMM d", locale))
+}
 
 @Composable
 fun HopCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-    Surface(modifier, shape = RoundedCornerShape(26.dp), color = Color.White,
-        shadowElevation = 1.dp) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Surface(modifier, shape = RoundedCornerShape(22.dp), color = Color.White,
+        shadowElevation = 0.dp) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
     }
 }
 
@@ -45,7 +50,7 @@ fun HopCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -
 fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
     icon: ImageVector? = null) {
     Button(onClick, modifier.fillMaxWidth().heightIn(min = 56.dp), enabled = enabled,
-        shape = RoundedCornerShape(20.dp), colors = ButtonDefaults.buttonColors(
+        shape = RoundedCornerShape(17.dp), colors = ButtonDefaults.buttonColors(
             containerColor = Golden, contentColor = Plum)) {
         if (icon != null) { Icon(icon, null); Spacer(Modifier.width(10.dp)) }
         Text(text, style = MaterialTheme.typography.titleMedium)
@@ -54,7 +59,7 @@ fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 
 @Composable
 fun Bunny(modifier: Modifier = Modifier) {
-    Icon(painterResource(R.drawable.ic_launcher), null, modifier.size(88.dp).clip(RoundedCornerShape(28.dp)), tint = Color.Unspecified)
+    PeekingBunny(modifier.size(88.dp))
 }
 
 @Composable
@@ -102,25 +107,37 @@ fun StatusPill(status: OccurrenceStatus) {
         else -> MutedPurple
     }
     Surface(color = background, shape = CircleShape) {
-        Text(stringResource(status.label()), Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-            style = MaterialTheme.typography.labelLarge, color = foreground)
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Icon(when(status) { OccurrenceStatus.COMPLETED -> Icons.Rounded.Check; OccurrenceStatus.MISSED -> Icons.Rounded.Close;
+                OccurrenceStatus.AVAILABLE -> Icons.Rounded.FitnessCenter; else -> Icons.Rounded.Schedule }, null, Modifier.size(16.dp), tint = foreground)
+            Text(stringResource(status.label()), style = MaterialTheme.typography.labelLarge, color = foreground, maxLines = 1)
+        }
     }
 }
 
 @Composable
 fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = Color.White) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(17.dp), color = Color.White) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 77.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Surface(color = if (occurrence.goal.category == GoalCategory.FITNESS) Color(0xFFFFE6A5) else SoftPurple, shape = CircleShape) {
-                Icon(occurrence.goal.category.icon(), null, Modifier.padding(14.dp).size(26.dp), tint = Plum)
+                Icon(occurrence.goal.category.icon(), null, Modifier.padding(11.dp).size(24.dp), tint = Plum)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(occurrence.goal.title, style = MaterialTheme.typography.titleMedium)
-                Text(timeLabel(occurrence.scheduledAt, occurrence.goal.zoneId), color = Plum)
-                Text(occurrence.goal.place.name, color = MutedPurple, style = MaterialTheme.typography.bodyMedium)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(occurrence.goal.title, Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(" · " + timeLabel(occurrence.scheduledAt, occurrence.goal.zoneId),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), maxLines = 1)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(Icons.Rounded.Place, null, Modifier.size(14.dp), tint = Plum)
+                    Text(occurrence.goal.place.name, color = MutedPurple, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
             StatusPill(status)
+            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = Plum)
         }
     }
 }

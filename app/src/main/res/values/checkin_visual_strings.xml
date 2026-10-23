@@ -1,0 +1,10 @@
+<resources>
+    <string name="checkin_visual_result">Check-in result</string>
+    <string name="checkin_visual_success_banner">You showed up!</string>
+    <string name="checkin_visual_retry_banner">You can still retry!</string>
+    <string name="checkin_visual_ready_banner">Ready when you are!</string>
+    <string name="checkin_visual_almost">Almost there</string>
+    <string name="checkin_visual_retry_description">Your check-in needs another step. Check the details below.</string>
+    <string name="checkin_visual_back">Back to goal</string>
+    <string name="checkin_visual_actions">Goal actions</string>
+</resources>

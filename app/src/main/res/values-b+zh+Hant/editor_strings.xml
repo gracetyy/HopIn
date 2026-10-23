@@ -1,0 +1,12 @@
+<resources>
+    <string name="editor_location">地點</string>
+    <string name="editor_choose_place">選擇地點</string>
+    <string name="editor_start_time">開始時間</string>
+    <string name="editor_allowed_window">可打卡時段</string>
+    <string name="editor_repeat">重複</string>
+    <string name="editor_once">單次</string>
+    <string name="editor_photo">打卡時需拍照</string>
+    <string name="editor_ai">使用 AI 驗證照片</string>
+    <string name="editor_help">更多資訊</string>
+    <string name="editor_done">完成</string>
+</resources>

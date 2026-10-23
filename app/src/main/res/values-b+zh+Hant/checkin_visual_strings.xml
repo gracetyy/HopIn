@@ -1,0 +1,10 @@
+<resources>
+    <string name="checkin_visual_result">打卡結果</string>
+    <string name="checkin_visual_success_banner">你做到了！</string>
+    <string name="checkin_visual_retry_banner">你可以再試一次！</string>
+    <string name="checkin_visual_ready_banner">準備好就出發！</string>
+    <string name="checkin_visual_almost">就快完成了</string>
+    <string name="checkin_visual_retry_description">還有一步就能完成打卡。請查看以下詳情。</string>
+    <string name="checkin_visual_back">返回目標</string>
+    <string name="checkin_visual_actions">目標選項</string>
+</resources>

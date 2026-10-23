@@ -1,0 +1,18 @@
+<resources>
+    <string name="plan_day">Plan your day, build a better you.</string>
+    <string name="growing_together">Growing with you</string>
+    <string name="show_here">Show that you’re here</string>
+    <string name="saved_place">Saved goal location</string>
+    <string name="location_preview">Location preview. Open the saved place on a map.</string>
+    <string name="remaining">remaining</string>
+    <string name="verified_at">Verified · %1$s</string>
+    <string name="at_goal">At your goal location</string>
+    <string name="your_progress">Look at your progress!</string>
+    <string name="showing_up">You’ve been showing up!</string>
+    <string name="week">Week</string>
+    <string name="month">Month</string>
+    <string name="goals_today">goals today</string>
+    <string name="time_left">%1$dh %2$dm</string>
+    <string name="opens_later">Opens %1$s</string>
+    <plurals name="checkins_count"><item quantity="one">%1$d check-in</item><item quantity="other">%1$d check-ins</item></plurals>
+</resources>

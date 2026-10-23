@@ -8,6 +8,10 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -32,10 +36,10 @@ import hk.hku.hopin.ui.components.*
 import hk.hku.hopin.ui.theme.*
 
 private enum class Destination(val route: String, val label: Int, val icon: ImageVector) {
-    HOME("home", R.string.home, Icons.Rounded.Home),
-    GOALS("goals", R.string.goals, Icons.Rounded.RadioButtonChecked),
+    HOME("home", R.string.home, Icons.Outlined.Home),
+    GOALS("goals", R.string.goals, Icons.Outlined.Adjust),
     PET("pet", R.string.pet, Icons.Rounded.Pets),
-    HISTORY("history", R.string.history, Icons.Rounded.History),
+    HISTORY("history", R.string.history, Icons.Outlined.AccessTime),
 }
 
 @Composable
@@ -67,15 +71,20 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
     Scaffold(containerColor = Lavender, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
             if (Destination.entries.any { it.route == route }) {
-                Surface(Modifier.navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp),
-                    shape = RoundedCornerShape(28.dp), color = Color.White, shadowElevation = 3.dp) {
-                    NavigationBar(containerColor = Color.Transparent, tonalElevation = 0.dp, windowInsets = WindowInsets(0)) {
+                Surface(Modifier.navigationBarsPadding().padding(start = 28.dp, end = 28.dp, top = 8.dp, bottom = 14.dp),
+                    shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 1.dp) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp), verticalAlignment = Alignment.CenterVertically) {
                         Destination.entries.forEach { item ->
-                            NavigationBarItem(selected = route == item.route,
-                                onClick = { nav.navigate(item.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } },
-                                icon = { Icon(item.icon, null) }, label = { Text(stringResource(item.label)) },
-                                colors = NavigationBarItemDefaults.colors(selectedIconColor = Plum, selectedTextColor = Plum,
-                                    indicatorColor = Golden, unselectedIconColor = MutedPurple, unselectedTextColor = MutedPurple))
+                            val selected = route == item.route
+                            val tint = if (selected) ActiveGold else MutedPurple
+                            Column(Modifier.weight(1f).selectable(selected = selected, role = Role.Tab,
+                                onClick = { nav.navigate(item.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })
+                                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                if (item == Destination.PET) Bunny(Modifier.width(30.dp).height(26.dp))
+                                else Icon(if (selected && item == Destination.HOME) Icons.Rounded.Home else if (selected && item == Destination.HISTORY) Icons.Rounded.WatchLater else item.icon, null, Modifier.size(26.dp), tint = tint)
+                                Text(stringResource(item.label), color = tint, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
+                            }
                         }
                     }
                 }
