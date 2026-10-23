@@ -1,0 +1,194 @@
+package hk.hku.hopin.ui
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import hk.hku.hopin.domain.*
+import hk.hku.hopin.platform.CurrentLocationSource
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+
+enum class AppError { LOAD, SAVE, LOCATION, PERMISSION, CAMERA, MISSING }
+enum class CheckInPhase { IDLE, LOCATING, READY, VERIFYING, SAVING, SUCCESS }
+data class MainState(
+    val snapshot: GoalSnapshot = GoalSnapshot(),
+    val now: Instant = Instant.now(),
+    val loading: Boolean = true,
+    val error: AppError? = null,
+    val saving: Boolean = false,
+)
+data class CheckInState(
+    val occurrenceId: String = "",
+    val phase: CheckInPhase = CheckInPhase.IDLE,
+    val evidence: CheckInEvidence? = null,
+    val eligibility: Eligibility? = null,
+    val error: AppError? = null,
+    val duplicate: Boolean = false,
+)
+
+class MainViewModel(
+    private val repository: GoalRepository,
+    private val locationSource: LocationSource,
+    private val verifier: PhotoVerifier,
+    private val clock: Clock,
+    private val savedState: SavedStateHandle,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow(MainState(now = clock.instant()))
+    val state = mutableState.asStateFlow()
+    private val mutableCheckIn = MutableStateFlow(CheckInState())
+    val checkIn = mutableCheckIn.asStateFlow()
+    private var checkJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            repository.snapshot.collect { mutableState.value = mutableState.value.copy(snapshot = it) }
+        }
+        refresh()
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                val now = clock.instant()
+                val previousDate = mutableState.value.now.atZone(clock.zone).toLocalDate()
+                mutableState.value = mutableState.value.copy(now = now)
+                if (now.atZone(clock.zone).toLocalDate() != previousDate) refresh()
+            }
+        }
+    }
+
+    fun refresh(through: LocalDate = LocalDate.now(clock)) {
+        viewModelScope.launch {
+            try {
+                repository.refresh(clock.instant(), through)
+                mutableState.value = mutableState.value.copy(loading = false, error = null)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(loading = false, error = AppError.LOAD)
+            }
+        }
+    }
+
+    fun save(goal: Goal, onSaved: () -> Unit) {
+        if (state.value.saving) return
+        mutableState.value = state.value.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                repository.save(goal, clock.instant())
+                mutableState.value = mutableState.value.copy(error = null, saving = false)
+                onSaved()
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(error = AppError.SAVE, saving = false)
+            }
+        }
+    }
+
+    fun pause(goal: Goal) = save(goal.copy(paused = !goal.paused)) {}
+    fun clearError() { mutableState.value = mutableState.value.copy(error = null) }
+
+    suspend fun currentLocation(): LocationEvidence = locationSource.current()
+
+    fun selectCheckIn(id: String) {
+        if (mutableCheckIn.value.occurrenceId == id) return
+        checkJob?.cancel()
+        val evidence = if (savedState.get<String>("checkId") == id) restoreEvidence() else null
+        mutableCheckIn.value = CheckInState(id, if (evidence == null) CheckInPhase.IDLE else CheckInPhase.READY, evidence)
+    }
+
+    fun locate(id: String) {
+        checkJob?.cancel()
+        mutableCheckIn.value = CheckInState(id, CheckInPhase.LOCATING)
+        checkJob = viewModelScope.launch {
+            try {
+                val location = locationSource.current()
+                val evidence = CheckInEvidence(clock.instant(), location)
+                rememberEvidence(id, evidence)
+                mutableCheckIn.value = CheckInState(id, CheckInPhase.READY, evidence)
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                failCheckIn(if (error is SecurityException) AppError.PERMISSION else AppError.LOCATION)
+            }
+        }
+    }
+
+    fun photoCaptured(id: String, path: String) {
+        selectCheckIn(id)
+        val evidence = mutableCheckIn.value.evidence ?: restoreEvidence()
+        if (evidence == null) { failCheckIn(AppError.LOCATION); return }
+        val captured = evidence.copy(capturedAt = clock.instant(), photoPath = path, photoVerdict = PhotoVerdict.PENDING)
+        rememberEvidence(id, captured)
+        mutableCheckIn.value = CheckInState(id, CheckInPhase.READY, captured)
+    }
+
+    fun failCheckIn(error: AppError) {
+        val current = mutableCheckIn.value
+        mutableCheckIn.value = current.copy(phase = if (current.evidence == null) CheckInPhase.IDLE else CheckInPhase.READY, error = error)
+    }
+
+    fun cancelCheckIn() {
+        checkJob?.cancel()
+        val current = mutableCheckIn.value
+        mutableCheckIn.value = current.copy(phase = if (current.evidence == null) CheckInPhase.IDLE else CheckInPhase.READY)
+    }
+
+    fun submit() {
+        val initial = mutableCheckIn.value
+        if (initial.phase != CheckInPhase.READY) return
+        val occurrence = state.value.snapshot.occurrences.firstOrNull { it.id == initial.occurrenceId }
+            ?: return failCheckIn(AppError.MISSING)
+        var evidence = initial.evidence ?: return failCheckIn(AppError.LOCATION)
+        // Goals without photos check the time at submission; photos retain their capture instant.
+        if (!occurrence.goal.requirePhoto) evidence = evidence.copy(capturedAt = clock.instant())
+        checkJob = viewModelScope.launch {
+            try {
+                if (occurrence.goal.requireAi && evidence.photoPath != null) {
+                    val preliminary = CheckInPolicy.evaluate(occurrence, evidence)
+                    if (preliminary.issues.any { it !in setOf(CheckInIssue.AI_PENDING, CheckInIssue.AI_REJECTED, CheckInIssue.AI_UNAVAILABLE) }) {
+                        mutableCheckIn.value = initial.copy(eligibility = preliminary)
+                        return@launch
+                    }
+                    mutableCheckIn.value = initial.copy(phase = CheckInPhase.VERIFYING, error = null)
+                    evidence = evidence.copy(photoVerdict = verifier.verify(occurrence.goal, evidence.photoPath!!))
+                }
+                mutableCheckIn.value = initial.copy(phase = CheckInPhase.SAVING, evidence = evidence, error = null)
+                when (val result = repository.complete(occurrence.id, evidence)) {
+                    is CompletionResult.Accepted -> {
+                        savedState.remove<String>("checkId")
+                        mutableCheckIn.value = initial.copy(phase = CheckInPhase.SUCCESS, evidence = result.completion.evidence,
+                            eligibility = null, error = null, duplicate = result.alreadyCompleted)
+                    }
+                    is CompletionResult.Rejected -> mutableCheckIn.value = initial.copy(evidence = evidence, eligibility = result.eligibility)
+                    CompletionResult.MissingOccurrence -> failCheckIn(AppError.MISSING)
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                failCheckIn(AppError.SAVE)
+            }
+        }
+    }
+
+    private fun rememberEvidence(id: String, evidence: CheckInEvidence) {
+        savedState["checkId"] = id
+        savedState["capturedAt"] = evidence.capturedAt.toString()
+        savedState["photo"] = evidence.photoPath
+        evidence.location?.let {
+            savedState["lat"] = it.latitude; savedState["lon"] = it.longitude
+            savedState["accuracy"] = it.accuracyMeters; savedState["measuredAt"] = it.measuredAt.toString()
+        }
+    }
+
+    private fun restoreEvidence(): CheckInEvidence? {
+        val captured = savedState.get<String>("capturedAt") ?: return null
+        val measured = savedState.get<String>("measuredAt") ?: return null
+        return CheckInEvidence(Instant.parse(captured), LocationEvidence(
+            savedState.get<Double>("lat") ?: return null, savedState.get<Double>("lon") ?: return null,
+            savedState.get<Float>("accuracy") ?: return null, Instant.parse(measured)), savedState["photo"], PhotoVerdict.PENDING)
+    }
+}

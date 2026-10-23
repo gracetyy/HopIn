@@ -1,0 +1,43 @@
+package hk.hku.hopin.domain
+
+import java.time.Instant
+import java.time.LocalDate
+import kotlinx.coroutines.flow.StateFlow
+
+data class Completion(val occurrence: Occurrence, val evidence: CheckInEvidence, val coins: Int = 1)
+data class GoalSnapshot(
+    val goals: List<Goal> = emptyList(),
+    val occurrences: List<Occurrence> = emptyList(),
+    val completions: List<Completion> = emptyList(),
+    val materializedThrough: Map<String, LocalDate> = emptyMap(),
+) {
+    val coinBalance: Int get() = completions.sumOf { it.coins }
+
+    fun occurrencesOn(date: LocalDate): List<Occurrence> = occurrences.filter { it.date == date }
+        .sortedBy { it.scheduledAt }
+
+    fun isCompleted(id: String): Boolean = completions.any { it.occurrence.id == id }
+}
+
+sealed interface CompletionResult {
+    data class Accepted(val completion: Completion, val alreadyCompleted: Boolean) : CompletionResult
+    data class Rejected(val eligibility: Eligibility) : CompletionResult
+    data object MissingOccurrence : CompletionResult
+}
+
+interface GoalRepository {
+    val snapshot: StateFlow<GoalSnapshot>
+    suspend fun refresh(now: Instant, through: LocalDate)
+    suspend fun save(goal: Goal, now: Instant)
+    suspend fun setPaused(id: String, paused: Boolean, now: Instant)
+    suspend fun complete(occurrenceId: String, evidence: CheckInEvidence): CompletionResult
+}
+
+/** Provider implementations return an assessment; completion remains a repository operation. */
+interface PhotoVerifier {
+    suspend fun verify(goal: Goal, photoPath: String): PhotoVerdict
+}
+
+fun interface LocationSource {
+    suspend fun current(): LocationEvidence
+}

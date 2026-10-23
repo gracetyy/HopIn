@@ -1,0 +1,103 @@
+package hk.hku.hopin.data
+
+import android.util.AtomicFile
+import hk.hku.hopin.domain.*
+import java.io.File
+import java.time.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+class JsonSnapshotStore(file: File) : SnapshotStore {
+    private val atomicFile = AtomicFile(file)
+
+    override suspend fun read(): GoalSnapshot? = withContext(Dispatchers.IO) {
+        if (!atomicFile.baseFile.exists()) return@withContext null
+        val root = JSONObject(atomicFile.openRead().bufferedReader().use { it.readText() })
+        require(root.getInt("version") == 1) { "Unsupported local data version" }
+        GoalSnapshot(
+            goals = root.getJSONArray("goals").objects().map(::readGoal),
+            occurrences = root.getJSONArray("occurrences").objects().map(::readOccurrence),
+            completions = root.getJSONArray("completions").objects().map { json ->
+                Completion(readOccurrence(json.getJSONObject("occurrence")), readEvidence(json.getJSONObject("evidence")), json.getInt("coins"))
+            },
+            materializedThrough = root.getJSONObject("through").let { cursors ->
+                cursors.keys().asSequence().associateWith { LocalDate.parse(cursors.getString(it)) }
+            },
+        )
+    }
+
+    override suspend fun write(snapshot: GoalSnapshot) = withContext(Dispatchers.IO) {
+        val root = JSONObject().put("version", 1)
+            .put("through", JSONObject(snapshot.materializedThrough.mapValues { it.value.toString() }))
+            .put("goals", JSONArray(snapshot.goals.map(::writeGoal)))
+            .put("occurrences", JSONArray(snapshot.occurrences.map(::writeOccurrence)))
+            .put("completions", JSONArray(snapshot.completions.map {
+                JSONObject().put("occurrence", writeOccurrence(it.occurrence))
+                    .put("evidence", writeEvidence(it.evidence)).put("coins", it.coins)
+            }))
+        val output = atomicFile.startWrite()
+        try {
+            output.write(root.toString().toByteArray(Charsets.UTF_8))
+            atomicFile.finishWrite(output)
+        } catch (error: Throwable) {
+            atomicFile.failWrite(output)
+            throw error
+        }
+    }
+
+    private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
+
+    private fun writeGoal(goal: Goal): JSONObject = JSONObject().apply {
+        put("id", goal.id); put("title", goal.title); put("category", goal.category.name)
+        put("place", JSONObject().put("name", goal.place.name).put("lat", goal.place.latitude)
+            .put("lon", goal.place.longitude).put("radius", goal.place.radiusMeters))
+        put("date", goal.startDate.toString()); put("time", goal.time.toString()); put("zone", goal.zoneId.id)
+        put("weekdays", JSONArray(goal.weekdays.map { it.value }))
+        put("before", goal.minutesBefore); put("after", goal.minutesAfter)
+        put("photo", goal.requirePhoto); put("ai", goal.requireAi); put("paused", goal.paused)
+    }
+
+    private fun readGoal(json: JSONObject): Goal {
+        val place = json.getJSONObject("place")
+        val days = json.getJSONArray("weekdays")
+        return Goal(
+            id = json.getString("id"), title = json.getString("title"),
+            category = GoalCategory.valueOf(json.getString("category")),
+            place = Place(place.getString("name"), place.getDouble("lat"), place.getDouble("lon"), place.getInt("radius")),
+            startDate = LocalDate.parse(json.getString("date")), time = LocalTime.parse(json.getString("time")),
+            zoneId = ZoneId.of(json.getString("zone")),
+            weekdays = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
+            minutesBefore = json.getInt("before"), minutesAfter = json.getInt("after"),
+            requirePhoto = json.getBoolean("photo"), requireAi = json.getBoolean("ai"), paused = json.getBoolean("paused"),
+        )
+    }
+
+    private fun writeOccurrence(value: Occurrence) = JSONObject().put("id", value.id)
+        .put("goal", writeGoal(value.goal)).put("date", value.date.toString())
+        .put("scheduled", value.scheduledAt.toString()).put("opens", value.opensAt.toString()).put("closes", value.closesAt.toString())
+
+    private fun readOccurrence(json: JSONObject) = Occurrence(
+        json.getString("id"), readGoal(json.getJSONObject("goal")), LocalDate.parse(json.getString("date")),
+        Instant.parse(json.getString("scheduled")), Instant.parse(json.getString("opens")), Instant.parse(json.getString("closes")),
+    )
+
+    private fun writeEvidence(value: CheckInEvidence) = JSONObject().apply {
+        put("captured", value.capturedAt.toString()); put("photo", value.photoPath ?: JSONObject.NULL)
+        put("verdict", value.photoVerdict.name)
+        put("location", value.location?.let {
+            JSONObject().put("lat", it.latitude).put("lon", it.longitude).put("accuracy", it.accuracyMeters)
+                .put("measured", it.measuredAt.toString())
+        } ?: JSONObject.NULL)
+    }
+
+    private fun readEvidence(json: JSONObject): CheckInEvidence {
+        val location = json.optJSONObject("location")
+        return CheckInEvidence(
+            Instant.parse(json.getString("captured")), location?.let {
+                LocationEvidence(it.getDouble("lat"), it.getDouble("lon"), it.getDouble("accuracy").toFloat(), Instant.parse(it.getString("measured")))
+            }, if (json.isNull("photo")) null else json.getString("photo"), PhotoVerdict.valueOf(json.getString("verdict")),
+        )
+    }
+}
