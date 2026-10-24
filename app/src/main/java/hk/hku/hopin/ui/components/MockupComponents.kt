@@ -44,7 +44,9 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_name), onWorkspace: (() -> Unit)? = null) {
-    val workspaceLabel = stringResource(R.string.more)
+    val actions = LocalAppActions.current
+    val workspaceLabel = stringResource(R.string.profile)
+    val profileAction = onWorkspace ?: actions.onProfile
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Box {
@@ -56,13 +58,15 @@ fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_nam
             }
             Text(dateLabel(date), color = MutedPurple, fontSize = 16.sp, lineHeight = 20.sp)
         }
-        Box(Modifier.size(27.dp)) {
-            Icon(Icons.Outlined.Notifications, null, Modifier.fillMaxSize(), tint = Plum)
-            Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Golden, CircleShape))
+        IconButton(onClick = actions.onNotifications) {
+            Box(Modifier.size(27.dp)) {
+                Icon(Icons.Outlined.Notifications, stringResource(R.string.notifications), Modifier.fillMaxSize(), tint = Plum)
+                if (actions.hasUnread) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Golden, CircleShape))
+            }
         }
         Spacer(Modifier.width(16.dp))
         Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFFFF1E6))
-            .then(if (onWorkspace != null) Modifier.clickable(onClickLabel = workspaceLabel, onClick = onWorkspace).semantics { contentDescription = workspaceLabel } else Modifier),
+            .clickable(onClickLabel = workspaceLabel, onClick = profileAction).semantics { contentDescription = workspaceLabel },
             contentAlignment = Alignment.BottomCenter) { Bunny(Modifier.size(43.dp)) }
     }
 }
@@ -95,30 +99,6 @@ fun PeekingBunny(modifier: Modifier) {
             drawOval(ink, Offset(89f, 64f), Size(25f, 14f))
             drawLine(ActiveGold, Offset(108f, 8f), Offset(104f, 23f), 6f, StrokeCap.Round)
             drawLine(ActiveGold, Offset(121f, 17f), Offset(113f, 29f), 6f, StrokeCap.Round)
-        }
-    }
-}
-
-@Composable
-fun MapPreview(modifier: Modifier = Modifier, onOpen: () -> Unit) {
-    val description = stringResource(R.string.location_preview)
-    Box(modifier.clip(RoundedCornerShape(15.dp)).background(Color(0xFFEBE8F5))
-        .clickable(onClickLabel = stringResource(R.string.open_map), onClick = onOpen)
-        .semantics { contentDescription = description }) {
-        Canvas(Modifier.matchParentSize()) {
-            drawRect(Color(0xFFD7E7CC), Offset(size.width * .3f, 0f), Size(size.width * .18f, size.height * .7f))
-            drawRect(Color(0xFFD7E7CC), Offset(size.width * .72f, size.height * .3f), Size(size.width * .19f, size.height * .8f))
-            val gap = size.width / 5
-            for (i in -2..7) {
-                drawLine(Color.White.copy(alpha = .8f), Offset(i * gap, -20f), Offset(i * gap - size.height * .6f, size.height + 20), gap * .10f)
-                drawLine(Color.White.copy(alpha = .65f), Offset(0f, i * gap * .4f), Offset(size.width, i * gap * .4f + size.width * .45f), gap * .045f)
-            }
-            drawCircle(Golden.copy(alpha = .33f), size.height * .43f, center)
-            drawCircle(Color.White.copy(alpha = .8f), size.height * .43f, center, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-        }
-        Icon(Icons.Rounded.LocationOn, null, Modifier.align(Alignment.Center).size(46.dp), tint = ActiveGold)
-        Surface(Modifier.align(Alignment.BottomEnd).padding(9.dp), shape = CircleShape, color = Color.White, shadowElevation = 3.dp) {
-            Icon(Icons.Rounded.MyLocation, null, Modifier.padding(10.dp).size(22.dp), tint = Plum)
         }
     }
 }

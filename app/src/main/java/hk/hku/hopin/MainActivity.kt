@@ -1,6 +1,11 @@
 package hk.hku.hopin
 
 import android.content.Context
+import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import hk.hku.hopin.platform.GoalReminders
 import android.content.res.Configuration
 import android.os.Bundle
 import android.os.LocaleList
@@ -18,6 +23,12 @@ import hk.hku.hopin.ui.MainViewModel
 import hk.hku.hopin.ui.theme.HopInTheme
 
 class MainActivity : ComponentActivity() {
+    private var pendingOccurrence by mutableStateOf<String?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingOccurrence = intent.getStringExtra(GoalReminders.EXTRA_OCCURRENCE_ID)
+    }
     override fun attachBaseContext(newBase: Context) {
         val tag = newBase.getSharedPreferences("preferences", MODE_PRIVATE).getString("language", "").orEmpty()
         val localized = if (tag.isEmpty()) newBase else {
@@ -30,6 +41,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingOccurrence = intent.getStringExtra(GoalReminders.EXTRA_OCCURRENCE_ID)
         enableEdgeToEdge()
         val app = application as HopInApplication
         setContent {
@@ -40,7 +52,7 @@ class MainActivity : ComponentActivity() {
             }
             val model: MainViewModel = viewModel(factory = factory)
             HopInTheme {
-                HopInApp(model) { language ->
+                HopInApp(model, pendingOccurrence, { pendingOccurrence = null; intent.removeExtra(GoalReminders.EXTRA_OCCURRENCE_ID) }) { language ->
                     getSharedPreferences("preferences", MODE_PRIVATE).edit().putString("language", language).apply()
                     recreate()
                 }

@@ -31,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
+import hk.hku.hopin.HopInApplication
+import hk.hku.hopin.domain.*
 import hk.hku.hopin.R
 import hk.hku.hopin.ui.components.*
 import hk.hku.hopin.ui.theme.*
@@ -39,17 +41,22 @@ private enum class Destination(val route: String, val label: Int, val icon: Imag
     HOME("home", R.string.home, Icons.Outlined.Home),
     GOALS("goals", R.string.goals, Icons.Outlined.Adjust),
     PET("pet", R.string.pet, Icons.Rounded.Pets),
-    HISTORY("history", R.string.history, Icons.Outlined.AccessTime),
+    PROFILE("profile", R.string.profile, Icons.Outlined.PersonOutline),
 }
 
 @Composable
-fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
+fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpened: () -> Unit, onLanguage: (String) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val checkIn by model.checkIn.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val context = LocalContext.current
+    val app = context.applicationContext as HopInApplication
+    val reminders by app.reminders.inbox.collectAsStateWithLifecycle()
+    var pickingPlace by remember { mutableStateOf(false) }
+    var placeId by remember { mutableStateOf<String?>(null) }
+    var initialPlace by remember { mutableStateOf<Place?>(null) }
     var workspace by remember { mutableStateOf(false) }
     var permissionHint by remember { mutableStateOf(false) }
     var permissionAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -66,7 +73,32 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
             permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh(); if (!state.loading) app.reminders.refresh() }
+    val openOccurrence: (String) -> Unit = { id ->
+        model.openOccurrence(id) {
+            nav.navigate("checkin/${Uri.encode(id)}") { launchSingleTop = true }
+        }
+    }
+    LaunchedEffect(pendingOccurrence, state.loading) {
+        if (pendingOccurrence != null && !state.loading) {
+            model.openOccurrence(pendingOccurrence) {
+                app.reminders.markRead(pendingOccurrence)
+                nav.navigate("checkin/${Uri.encode(pendingOccurrence)}") { launchSingleTop = true }
+            }
+            onOccurrenceOpened()
+        }
+    }
+    val navigateTopLevel: (String) -> Unit = { target ->
+        nav.navigate(target) {
+            popUpTo("home")
+            launchSingleTop = true
+        }
+    }
+    val actions = AppActions(onProfile = { navigateTopLevel("profile") },
+        onNotifications = { nav.navigate("notifications") { launchSingleTop = true } },
+        onMap = { place, locate -> nav.navigate("map/${Uri.encode(place.name)}/${place.latitude}/${place.longitude}/${place.radiusMeters}/$locate") },
+        hasUnread = reminders.any { !it.read })
+    CompositionLocalProvider(LocalAppActions provides actions) {
 
     Scaffold(containerColor = Lavender, contentWindowInsets = WindowInsets.safeDrawing,
         bottomBar = {
@@ -78,11 +110,11 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
                             val selected = route == item.route
                             val tint = if (selected) ActiveGold else MutedPurple
                             Column(Modifier.weight(1f).selectable(selected = selected, role = Role.Tab,
-                                onClick = { nav.navigate(item.route) { popUpTo("home") { saveState = true }; launchSingleTop = true; restoreState = true } })
+                                onClick = { navigateTopLevel(item.route) })
                                 .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 if (item == Destination.PET) Bunny(Modifier.width(30.dp).height(26.dp))
-                                else Icon(if (selected && item == Destination.HOME) Icons.Rounded.Home else if (selected && item == Destination.HISTORY) Icons.Rounded.WatchLater else item.icon, null, Modifier.size(26.dp), tint = tint)
+                                else Icon(if (selected && item == Destination.HOME) Icons.Rounded.Home else if (selected && item == Destination.PROFILE) Icons.Rounded.Person else item.icon, null, Modifier.size(26.dp), tint = tint)
                                 Text(stringResource(item.label), color = tint, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Normal)
                             }
                         }
@@ -91,6 +123,7 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
             }
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (state.openingOccurrence) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MutedPurple)
             state.error?.let { error ->
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Notice(stringResource(error.label()), error = true)
@@ -101,18 +134,47 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MutedPurple) }
             } else NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
                 composable("home") {
-                    HomeScreen(state, { nav.navigate("checkin/${Uri.encode(it.id)}") }, { nav.navigate("editor") }, { workspace = true })
+                    HomeScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor") }, actions.onProfile,
+                        onPet = { navigateTopLevel("pet") }, onGoals = { navigateTopLevel("goals") })
                 }
                 composable("goals") {
-                    GoalsScreen(state, { nav.navigate("checkin/${Uri.encode(it.id)}") }, { nav.navigate("editor?goalId=${it.id}") },
+                    GoalsScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor?goalId=${it.id}") },
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
                 composable("pet") { PetScreen(state) }
-                composable("history") { HistoryScreen(state) { nav.navigate("checkin/${Uri.encode(it.id)}") } }
+                composable("profile") {
+                    ProfileScreen(state.snapshot, state.now, { nav.navigate("history") }, { nav.navigate("places") },
+                        { nav.navigate("categories") }, { nav.navigate("notifications") }, { workspace = true }, model::setDisplayName)
+                }
+                composable("categories") {
+                    CategoriesScreen(state.snapshot, { nav.popBackStack() }, model::saveCategory, model::deleteCategory)
+                }
+                composable("places") {
+                    SavedPlacesScreen(state.snapshot, { nav.popBackStack() }, { model.savePlace(it) }, model::deletePlace,
+                        { id, place -> placeId = id; initialPlace = place; pickingPlace = true })
+                }
+                composable("notifications") {
+                    NotificationsScreen(reminders, { nav.popBackStack() }) { item ->
+                        model.openOccurrence(item.occurrenceId) {
+                            app.reminders.markRead(item.id)
+                            nav.navigate("checkin/${Uri.encode(item.occurrenceId)}") { launchSingleTop = true }
+                        }
+                    }
+                }
+                composable("map/{name}/{lat}/{lon}/{radius}/{locate}") { backStack ->
+                    val args = backStack.arguments!!
+                    val place = Place(args.getString("name")!!, args.getString("lat")!!.toDouble(), args.getString("lon")!!.toDouble(), args.getString("radius")!!.toInt())
+                    LocationMapScreen(place, args.getString("locate").toBoolean(), { nav.popBackStack() }, requestLocation, model::currentLocation)
+                }
+                composable("history") {
+                    Column { PageHeading(stringResource(R.string.history), onBack = { nav.popBackStack() })
+                        HistoryScreen(state) { openOccurrence(it.id) }
+                    }
+                }
                 composable("editor?goalId={goalId}", arguments = listOf(navArgument("goalId") { type = NavType.StringType; defaultValue = "" })) { backStack ->
                     val goal = state.snapshot.goals.firstOrNull { it.id == backStack.arguments?.getString("goalId") }
                     GoalEditorScreen(goal, state, { nav.popBackStack() }, { model.save(it) { nav.popBackStack() } },
-                        model::pause, requestLocation, model::currentLocation)
+                        model::pause, requestLocation, model::currentLocation, { model.savePlace(SavedPlace(place = it)) }, { nav.navigate("categories") })
                 }
                 composable("checkin/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
@@ -125,6 +187,14 @@ fun HopInApp(model: MainViewModel, onLanguage: (String) -> Unit) {
                         model::cancelCheckIn, model::failCheckIn)
                 }
             }
+        }
+    }
+    }
+    if (pickingPlace) androidx.compose.ui.window.Dialog(onDismissRequest = { pickingPlace = false },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize().systemBarsPadding(), color = Lavender) {
+            PlacePickerScreen(initialPlace, state.snapshot.savedPlaces, { pickingPlace = false }, requestLocation, model::currentLocation,
+                onSelect = { place, _ -> model.savePlace(SavedPlace(id = placeId ?: java.util.UUID.randomUUID().toString(), place = place)) { pickingPlace = false } }, allowCatalogSave = false)
         }
     }
     if (workspace) AlertDialog(onDismissRequest = { workspace = false },
