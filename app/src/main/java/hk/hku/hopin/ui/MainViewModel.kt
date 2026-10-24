@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import hk.hku.hopin.domain.*
-import hk.hku.hopin.platform.CurrentLocationSource
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -24,6 +23,7 @@ data class MainState(
     val loading: Boolean = true,
     val error: AppError? = null,
     val saving: Boolean = false,
+    val openingOccurrence: Boolean = false,
 )
 data class CheckInState(
     val occurrenceId: String = "",
@@ -75,6 +75,30 @@ class MainViewModel(
         }
     }
 
+    fun openOccurrence(id: String, onOpened: () -> Unit) {
+        if (state.value.openingOccurrence) return
+        val date = runCatching { LocalDate.parse(id.substringAfterLast(':')) }.getOrNull()
+            ?: return run { mutableState.value = state.value.copy(error = AppError.MISSING) }
+        mutableState.value = state.value.copy(openingOccurrence = true)
+        viewModelScope.launch {
+            try {
+                repository.refresh(clock.instant(), date)
+                val snapshot = repository.snapshot.value
+                if (snapshot.occurrences.none { it.id == id }) {
+                    mutableState.value = mutableState.value.copy(error = AppError.MISSING)
+                } else {
+                    mutableState.value = mutableState.value.copy(snapshot = snapshot, error = null)
+                    onOpened()
+                }
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(error = AppError.LOAD)
+            } finally {
+                mutableState.value = mutableState.value.copy(openingOccurrence = false)
+            }
+        }
+    }
+
     fun save(goal: Goal, onSaved: () -> Unit) {
         if (state.value.saving) return
         mutableState.value = state.value.copy(saving = true)
@@ -90,10 +114,25 @@ class MainViewModel(
         }
     }
 
+    private fun updateCatalog(action: suspend () -> Unit, onSaved: () -> Unit = {}) {
+        viewModelScope.launch {
+            try { action(); clearError(); onSaved() }
+            catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(error = AppError.SAVE)
+            }
+        }
+    }
+    fun saveCategory(category: GoalCategory) = updateCatalog({ repository.saveCategory(category, clock.instant()) })
+    fun deleteCategory(id: String, replacement: String?) = updateCatalog({ repository.deleteCategory(id, replacement, clock.instant()) })
+    fun savePlace(place: SavedPlace, onSaved: () -> Unit = {}) = updateCatalog({ repository.saveSavedPlace(place) }, onSaved)
+    fun deletePlace(id: String) = updateCatalog({ repository.deleteSavedPlace(id) })
+    fun setDisplayName(name: String) = updateCatalog({ repository.setDisplayName(name) })
+
     fun pause(goal: Goal) = save(goal.copy(paused = !goal.paused)) {}
     fun clearError() { mutableState.value = mutableState.value.copy(error = null) }
 
-    suspend fun currentLocation(): LocationEvidence = locationSource.current()
+    suspend fun currentLocation(): LocationEvidence = locationSource.current(GoalDefaults.RADIUS_METERS)
 
     fun selectCheckIn(id: String) {
         if (mutableCheckIn.value.occurrenceId == id) return
@@ -103,11 +142,13 @@ class MainViewModel(
     }
 
     fun locate(id: String) {
+        val requiredAccuracy = state.value.snapshot.occurrences.firstOrNull { it.id == id }?.goal?.place?.radiusMeters
+            ?: return failCheckIn(AppError.MISSING)
         checkJob?.cancel()
         mutableCheckIn.value = CheckInState(id, CheckInPhase.LOCATING)
         checkJob = viewModelScope.launch {
             try {
-                val location = locationSource.current()
+                val location = locationSource.current(requiredAccuracy)
                 val evidence = CheckInEvidence(clock.instant(), location)
                 rememberEvidence(id, evidence)
                 mutableCheckIn.value = CheckInState(id, CheckInPhase.READY, evidence)

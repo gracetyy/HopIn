@@ -73,19 +73,24 @@ fun PageHeading(title: String, subtitle: String? = null, onBack: (() -> Unit)? =
     }
 }
 
-fun GoalCategory.icon(): ImageVector = when (this) {
-    GoalCategory.STUDY -> Icons.Rounded.MenuBook
-    GoalCategory.FITNESS -> Icons.Rounded.FitnessCenter
-    GoalCategory.WORK -> Icons.Rounded.WorkOutline
-    GoalCategory.PERSONAL -> Icons.Rounded.StarOutline
+fun GoalCategory.icon(): ImageVector = when (iconKey) {
+    "study" -> Icons.Rounded.MenuBook
+    "fitness" -> Icons.Rounded.FitnessCenter
+    "work" -> Icons.Rounded.WorkOutline
+    "place" -> Icons.Rounded.Place
+    "heart" -> Icons.Rounded.FavoriteBorder
+    else -> Icons.Rounded.StarOutline
 }
 
-fun GoalCategory.label(): Int = when (this) {
-    GoalCategory.STUDY -> R.string.study
-    GoalCategory.FITNESS -> R.string.fitness
-    GoalCategory.WORK -> R.string.work
-    GoalCategory.PERSONAL -> R.string.personal
+fun GoalCategory.label(): Int = when (id) {
+    "STUDY" -> R.string.study
+    "FITNESS" -> R.string.fitness
+    "WORK" -> R.string.work
+    else -> R.string.personal
 }
+
+@Composable
+fun GoalCategory.displayName(): String = if (GoalCategory.entries.any { it.id == id && it.name == name }) stringResource(label()) else name
 
 fun OccurrenceStatus.label(): Int = when (this) {
     OccurrenceStatus.UPCOMING -> R.string.upcoming
@@ -117,26 +122,25 @@ fun StatusPill(status: OccurrenceStatus) {
 }
 
 @Composable
-fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, onClick: () -> Unit) {
+fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, photoPath: String? = null, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(17.dp), color = Color.White) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 77.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
+        Row(Modifier.fillMaxWidth().heightIn(min = 94.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Surface(color = if (occurrence.goal.category == GoalCategory.FITNESS) Color(0xFFFFE6A5) else SoftPurple, shape = CircleShape) {
-                Icon(occurrence.goal.category.icon(), null, Modifier.padding(11.dp).size(24.dp), tint = Plum)
+            if (status == OccurrenceStatus.UPCOMING || status == OccurrenceStatus.AVAILABLE) {
+                MapPreview(occurrence.goal.place, Modifier.width(94.dp).height(70.dp), onOpen = onClick)
+            } else {
+                PhotoImage(photoPath, Modifier.width(94.dp).height(70.dp), occurrence.goal.category.icon())
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(occurrence.goal.title, Modifier.weight(1f, fill = false),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(" · " + timeLabel(occurrence.scheduledAt, occurrence.goal.zoneId),
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), maxLines = 1)
-                }
+                Text(occurrence.goal.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(timeLabel(occurrence.scheduledAt, occurrence.goal.zoneId), color = MutedPurple, fontSize = 12.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Place, null, Modifier.size(14.dp), tint = Plum)
-                    Text(occurrence.goal.place.name, color = MutedPurple, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(occurrence.goal.place.name, color = MutedPurple, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                StatusPill(status)
             }
-            StatusPill(status)
             Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = Plum)
         }
     }

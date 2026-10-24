@@ -171,13 +171,83 @@ class MainViewModelTest {
         assertEquals(1, repository.snapshot.value.coinBalance)
     }
 
+    @Test
+    fun goalRadiusIsUsedForCheckInLocationAndPickerUsesGeneralAccuracy() = runViewModelTest {
+        val requested = mutableListOf<Int>()
+        val target = goal().let { it.copy(place = it.place.copy(radiusMeters = 20)) }
+        val viewModel = createViewModel(repository(target), RecordingPhotoVerifier(), LocationSource { accuracy ->
+            requested += accuracy
+            locationEvidence()
+        })
+        runCurrent()
+        locate(viewModel, occurrence(viewModel))
+        viewModel.currentLocation()
+        assertEquals(listOf(20, hk.hku.hopin.domain.GoalDefaults.RADIUS_METERS), requested)
+    }
+
+    @Test
+    fun openingProjectedOccurrenceWaitsForPersistenceAndPublishesBeforeNavigation() = runViewModelTest {
+        val goal = goal()
+        val gate = CompletableDeferred<Unit>()
+        var waitForWrite = false
+        val store = object : SnapshotStore {
+            var persisted = GoalSnapshot(goals = listOf(goal))
+            override suspend fun read() = persisted
+            override suspend fun write(snapshot: GoalSnapshot) {
+                if (waitForWrite) gate.await()
+                persisted = snapshot
+            }
+        }
+        val repository = LocalGoalRepository(store) { GoalSnapshot() }
+        val viewModel = createViewModel(repository, RecordingPhotoVerifier())
+        runCurrent()
+        val id = "${goal.id}:${goal.startDate.plusDays(2)}"
+        waitForWrite = true
+        var opened = false
+        viewModel.openOccurrence(id) {
+            assertTrue(viewModel.state.value.snapshot.occurrences.any { it.id == id })
+            opened = true
+        }
+        runCurrent()
+        assertFalse(opened)
+        assertTrue(viewModel.state.value.openingOccurrence)
+        gate.complete(Unit)
+        runCurrent()
+        assertTrue(opened)
+        assertFalse(viewModel.state.value.openingOccurrence)
+    }
+
+    @Test
+    fun openingWriteFailureStaysOnOriginAndExposesLoadError() = runViewModelTest {
+        val goal = goal()
+        var failWrites = false
+        val store = object : SnapshotStore {
+            var persisted = GoalSnapshot(goals = listOf(goal))
+            override suspend fun read() = persisted
+            override suspend fun write(snapshot: GoalSnapshot) {
+                if (failWrites) error("Storage unavailable")
+                persisted = snapshot
+            }
+        }
+        val viewModel = createViewModel(LocalGoalRepository(store) { GoalSnapshot() }, RecordingPhotoVerifier())
+        runCurrent()
+        failWrites = true
+        var opened = false
+        viewModel.openOccurrence("${goal.id}:${goal.startDate.plusDays(2)}") { opened = true }
+        runCurrent()
+        assertFalse(opened)
+        assertEquals(AppError.LOAD, viewModel.state.value.error)
+        assertFalse(viewModel.state.value.openingOccurrence)
+    }
+
     private fun createViewModel(
         repository: LocalGoalRepository,
         verifier: PhotoVerifier,
+        locationSource: LocationSource = LocationSource { locationEvidence() },
     ): MainViewModel {
         val viewModel = MainViewModel(
             repository = repository,
-            locationSource = LocationSource { locationEvidence() },
+            locationSource = locationSource,
             verifier = verifier,
             clock = clock,
             savedState = SavedStateHandle(),

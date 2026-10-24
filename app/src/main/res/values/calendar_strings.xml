@@ -1,0 +1,9 @@
+<resources>
+    <string name="calendar_year">Year</string>
+    <string name="calendar_start_encouragement">Your next check-in starts your progress.</string>
+    <string name="calendar_month_totals">%1$d / %2$d completed</string>
+    <string name="calendar_legend">Gold · scheduled    Green · completed</string>
+    <string name="calendar_recent_activity">Check-ins · past 7 days</string>
+    <string name="calendar_previous_period">Previous period</string>
+    <string name="calendar_next_period">Next period</string>
+</resources>

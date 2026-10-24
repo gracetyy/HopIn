@@ -53,6 +53,53 @@ class LocalGoalRepository(
         return snapshot.copy(occurrences = occurrences.values.sortedBy { it.scheduledAt }, materializedThrough = cursors)
     }
 
+    override suspend fun saveCategory(category: GoalCategory, now: Instant) = mutex.withLock {
+        load()
+        val current = state.value
+        val categories = if (current.categories.any { it.id == category.id })
+            current.categories.map { if (it.id == category.id) category else it }
+        else current.categories + category
+        publish(current.copy(categories = categories,
+            goals = current.goals.map { if (it.category.id == category.id) it.copy(category = category) else it },
+            occurrences = current.occurrences.map { if (it.goal.category.id == category.id && now.isBefore(it.closesAt) && !current.isCompleted(it.id))
+                it.copy(goal = it.goal.copy(category = category)) else it }))
+    }
+
+    override suspend fun deleteCategory(id: String, replacementId: String?, now: Instant) = mutex.withLock {
+        load()
+        val current = state.value
+        if (current.categories.none { it.id == id }) return@withLock
+        require(current.categories.size > 1) { "Keep at least one category" }
+        val remaining = current.categories.filterNot { it.id == id }
+        val inUse = current.goals.any { it.category.id == id }
+        val replacement = remaining.firstOrNull { it.id == replacementId }
+        require(!inUse || replacement != null) { "Choose a replacement category" }
+        val updatedGoals = current.goals.map { if (it.category.id == id) it.copy(category = replacement!!) else it }
+        val occurrences = current.occurrences.map { occurrence ->
+            if (occurrence.goal.category.id == id && now.isBefore(occurrence.closesAt) && !current.isCompleted(occurrence.id))
+                occurrence.copy(goal = occurrence.goal.copy(category = replacement ?: occurrence.goal.category))
+            else occurrence
+        }
+        publish(current.copy(categories = remaining, goals = updatedGoals, occurrences = occurrences))
+    }
+
+    override suspend fun saveSavedPlace(savedPlace: SavedPlace) = mutex.withLock {
+        load()
+        val current = state.value
+        publish(current.copy(savedPlaces = if (current.savedPlaces.any { it.id == savedPlace.id })
+            current.savedPlaces.map { if (it.id == savedPlace.id) savedPlace else it }
+        else current.savedPlaces + savedPlace))
+    }
+
+    override suspend fun deleteSavedPlace(id: String) = mutex.withLock {
+        load(); publish(state.value.copy(savedPlaces = state.value.savedPlaces.filterNot { it.id == id }))
+    }
+
+    override suspend fun setDisplayName(name: String) = mutex.withLock {
+        require(name.isNotBlank())
+        load(); publish(state.value.copy(displayName = name.trim()))
+    }
+
     override suspend fun refresh(now: Instant, through: LocalDate) = mutex.withLock {
         load()
         val next = materialize(state.value, through)

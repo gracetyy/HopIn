@@ -25,7 +25,19 @@ data class Place(val name: String, val latitude: Double, val longitude: Double, 
     }
 }
 
-enum class GoalCategory { STUDY, FITNESS, WORK, PERSONAL }
+data class GoalCategory(val id: String, val name: String, val iconKey: String = "star") {
+    init { require(id.isNotBlank()); require(name.isNotBlank()) }
+    companion object {
+        val STUDY = GoalCategory("STUDY", "Study", "study")
+        val FITNESS = GoalCategory("FITNESS", "Fitness", "fitness")
+        val WORK = GoalCategory("WORK", "Work", "work")
+        val PERSONAL = GoalCategory("PERSONAL", "Personal", "star")
+        val entries = listOf(STUDY, FITNESS, WORK, PERSONAL)
+        fun valueOf(id: String): GoalCategory = entries.first { it.id == id }
+    }
+}
+
+data class SavedPlace(val id: String = UUID.randomUUID().toString(), val place: Place)
 
 data class Goal(
     val id: String = UUID.randomUUID().toString(),

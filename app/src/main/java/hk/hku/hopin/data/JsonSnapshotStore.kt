@@ -18,6 +18,9 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
         require(root.getInt("version") == 1) { "Unsupported local data version" }
         GoalSnapshot(
             goals = root.getJSONArray("goals").objects().map(::readGoal),
+            categories = root.optJSONArray("categories")?.objects()?.map(::readCategory) ?: GoalCategory.entries,
+            savedPlaces = root.optJSONArray("savedPlaces")?.objects()?.map { SavedPlace(it.getString("id"), readPlace(it.getJSONObject("place"))) } ?: emptyList(),
+            displayName = root.optString("displayName", "HopBunny"),
             occurrences = root.getJSONArray("occurrences").objects().map(::readOccurrence),
             completions = root.getJSONArray("completions").objects().map { json ->
                 Completion(readOccurrence(json.getJSONObject("occurrence")), readEvidence(json.getJSONObject("evidence")), json.getInt("coins"))
@@ -31,6 +34,9 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
     override suspend fun write(snapshot: GoalSnapshot) = withContext(Dispatchers.IO) {
         val root = JSONObject().put("version", 1)
             .put("through", JSONObject(snapshot.materializedThrough.mapValues { it.value.toString() }))
+            .put("categories", JSONArray(snapshot.categories.map(::writeCategory)))
+            .put("savedPlaces", JSONArray(snapshot.savedPlaces.map { JSONObject().put("id", it.id).put("place", writePlace(it.place)) }))
+            .put("displayName", snapshot.displayName)
             .put("goals", JSONArray(snapshot.goals.map(::writeGoal)))
             .put("occurrences", JSONArray(snapshot.occurrences.map(::writeOccurrence)))
             .put("completions", JSONArray(snapshot.completions.map {
@@ -49,8 +55,13 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
+    private fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey)
+    private fun readCategory(json: JSONObject) = GoalCategory(json.getString("id"), json.getString("name"), json.optString("icon", "star"))
+    private fun writePlace(value: Place) = JSONObject().put("name", value.name).put("lat", value.latitude).put("lon", value.longitude).put("radius", value.radiusMeters)
+    private fun readPlace(json: JSONObject) = Place(json.getString("name"), json.getDouble("lat"), json.getDouble("lon"), json.getInt("radius"))
+
     private fun writeGoal(goal: Goal): JSONObject = JSONObject().apply {
-        put("id", goal.id); put("title", goal.title); put("category", goal.category.name)
+        put("id", goal.id); put("title", goal.title); put("category", writeCategory(goal.category))
         put("place", JSONObject().put("name", goal.place.name).put("lat", goal.place.latitude)
             .put("lon", goal.place.longitude).put("radius", goal.place.radiusMeters))
         put("date", goal.startDate.toString()); put("time", goal.time.toString()); put("zone", goal.zoneId.id)
@@ -64,7 +75,7 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
         val days = json.getJSONArray("weekdays")
         return Goal(
             id = json.getString("id"), title = json.getString("title"),
-            category = GoalCategory.valueOf(json.getString("category")),
+            category = json.optJSONObject("category")?.let(::readCategory) ?: GoalCategory.valueOf(json.getString("category")),
             place = Place(place.getString("name"), place.getDouble("lat"), place.getDouble("lon"), place.getInt("radius")),
             startDate = LocalDate.parse(json.getString("date")), time = LocalTime.parse(json.getString("time")),
             zoneId = ZoneId.of(json.getString("zone")),

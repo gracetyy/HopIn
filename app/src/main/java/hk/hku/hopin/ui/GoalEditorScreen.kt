@@ -44,14 +44,14 @@ import kotlinx.coroutines.launch
 @Composable
 fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: (Goal) -> Unit,
     onPause: (Goal) -> Unit, requestLocation: (onGranted: () -> Unit) -> Unit,
-    currentLocation: suspend () -> LocationEvidence) {
+    currentLocation: suspend () -> LocationEvidence, onSavePlace: (Place) -> Unit, onCategories: () -> Unit) {
     val context = LocalContext.current
     val locale = currentLocale()
-    val scope = rememberCoroutineScope()
     val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
     var id by rememberSaveable { mutableStateOf(goal?.id ?: UUID.randomUUID().toString()) }
     var title by rememberSaveable { mutableStateOf(goal?.title.orEmpty()) }
-    var category by rememberSaveable { mutableIntStateOf(goal?.category?.ordinal ?: 0) }
+    var categoryId by rememberSaveable { mutableStateOf(goal?.category?.id ?: GoalCategory.STUDY.id) }
+    val category = state.snapshot.categories.firstOrNull { it.id == categoryId } ?: state.snapshot.categories.first()
     var placeName by rememberSaveable { mutableStateOf(goal?.place?.name.orEmpty()) }
     var latitude by rememberSaveable { mutableStateOf(goal?.place?.latitude?.toString().orEmpty()) }
     var longitude by rememberSaveable { mutableStateOf(goal?.place?.longitude?.toString().orEmpty()) }
@@ -65,8 +65,6 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
     var photo by rememberSaveable { mutableStateOf(goal?.requirePhoto ?: false) }
     var ai by rememberSaveable { mutableStateOf(goal?.requireAi ?: false) }
     var formError by rememberSaveable { mutableStateOf(false) }
-    var locationError by remember { mutableStateOf<AppError?>(null) }
-    var locating by remember { mutableStateOf(false) }
     val nameLabel = stringResource(R.string.goal_name)
     val date = LocalDate.parse(dateText)
     val time = LocalTime.parse(timeText)
@@ -98,7 +96,7 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                     Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         IconButton(onClick = { dialog = "category" }, modifier = Modifier.size(36.dp).background(Golden.copy(alpha = .32f), CircleShape)) {
-                            Icon(GoalCategory.entries[category].icon(), stringResource(R.string.category), Modifier.size(22.dp), tint = Plum)
+                            Icon(category.icon(), stringResource(R.string.category), Modifier.size(22.dp), tint = Plum)
                         }
                         Column(Modifier.weight(1f)) {
                             Text(stringResource(R.string.goal_name), color = MutedPurple, fontSize = 11.sp)
@@ -115,7 +113,10 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                     Column(Modifier.padding(bottom = 7.dp)) {
                         EditorField(stringResource(R.string.editor_location), placeName.ifBlank { stringResource(R.string.editor_choose_place) }, Icons.Rounded.LocationOn,
                             outlined = false, onClick = { dialog = "location" })
-                        MapPreview(Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(90.dp), onOpen = { dialog = "location" })
+                        if (latitude.toDoubleOrNull() != null && longitude.toDoubleOrNull() != null) {
+                            MapPreview(Place(placeName.ifBlank { context.getString(R.string.place) }, latitude.toDouble(), longitude.toDouble(), radius.toIntOrNull()?.takeIf { it > 0 } ?: GoalDefaults.RADIUS_METERS),
+                                Modifier.padding(horizontal = 8.dp).fillMaxWidth().height(90.dp), onOpen = { dialog = "location" }, onLocate = { dialog = "location" })
+                        }
                     }
                 }
                 EditorField(stringResource(R.string.editor_start_time), timeLabel(time), Icons.Rounded.Schedule, onClick = openTime)
@@ -138,7 +139,7 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                 Button(onClick = {
                     val result = runCatching {
                     require(!repeating || daysMask != 0)
-                    Goal(id, title.trim(), GoalCategory.entries[category],
+                    Goal(id, title.trim(), category,
                         Place(placeName.trim(), latitude.toDouble(), longitude.toDouble(), radius.toInt()), date, time,
                         goal?.zoneId ?: ZoneId.systemDefault(),
                         if (repeating) DayOfWeek.entries.filter { daysMask and (1 shl it.ordinal) != 0 }.toSet() else emptySet(),
@@ -157,42 +158,21 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
             }
         }
     }
-    dialog?.let { active ->
+    dialog?.takeUnless { it == "location" }?.let { active ->
         AlertDialog(onDismissRequest = { dialog = null },
             title = { Text(stringResource(when (active) { "category" -> R.string.category; "location" -> R.string.place; "window" -> R.string.window; else -> R.string.schedule })) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     when (active) {
-                        "category" -> GoalCategory.entries.forEach { value ->
-                            Row(Modifier.fillMaxWidth().clickable { category = value.ordinal; dialog = null }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(category == value.ordinal, { category = value.ordinal; dialog = null })
-                                Icon(value.icon(), null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(10.dp)); Text(stringResource(value.label()))
-                            }
-                        }
-                        "location" -> {
-                            OutlinedTextField(placeName, { placeName = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.place_name)) }, singleLine = true)
-                            OutlinedButton(onClick = {
-                                requestLocation {
-                                    scope.launch {
-                                        locating = true; locationError = null
-                                        try {
-                                            val fix = currentLocation()
-                                            latitude = fix.latitude.toString(); longitude = fix.longitude.toString()
-                                        } catch (error: Exception) {
-                                            if (error is CancellationException) throw error
-                                            locationError = if (error is SecurityException) AppError.PERMISSION else AppError.LOCATION
-                                        } finally { locating = false }
-                                    }
+                        "category" -> {
+                            state.snapshot.categories.forEach { value ->
+                                Row(Modifier.fillMaxWidth().clickable { categoryId = value.id; dialog = null }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    RadioButton(categoryId == value.id, { categoryId = value.id; dialog = null })
+                                    Icon(value.icon(), null, Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp)); Text(value.displayName())
                                 }
-                            }, enabled = !locating, modifier = Modifier.fillMaxWidth()) {
-                                Icon(Icons.Rounded.MyLocation, null); Spacer(Modifier.width(8.dp))
-                                Text(stringResource(if (locating) R.string.checking_location else R.string.current_location))
                             }
-                            OutlinedTextField(latitude, { latitude = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.latitude)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
-                            OutlinedTextField(longitude, { longitude = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.longitude)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text))
-                            OutlinedTextField(radius, { radius = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.radius)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-                            locationError?.let { Notice(stringResource(it.label()), error = true) }
+                            TextButton(onClick = { dialog = null; onCategories() }) { Text(stringResource(R.string.catalog_categories)) }
                         }
                         "window" -> {
                             OutlinedTextField(before, { before = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.minutes_before)) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
@@ -218,6 +198,19 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                     }
                 }
             }, confirmButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.editor_done)) } })
+    }
+    if (dialog == "location") androidx.compose.ui.window.Dialog(onDismissRequest = { dialog = null },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        Surface(Modifier.fillMaxSize().systemBarsPadding(), color = Lavender) {
+            val initial = if (latitude.toDoubleOrNull() != null && longitude.toDoubleOrNull() != null)
+                Place(placeName.ifBlank { context.getString(R.string.place) }, latitude.toDouble(), longitude.toDouble(), radius.toIntOrNull()?.takeIf { it > 0 } ?: GoalDefaults.RADIUS_METERS) else null
+            PlacePickerScreen(initial, state.snapshot.savedPlaces, { dialog = null }, requestLocation, currentLocation,
+                onSelect = { place, save ->
+                    placeName = place.name; latitude = place.latitude.toString(); longitude = place.longitude.toString(); radius = place.radiusMeters.toString()
+                    if (save) onSavePlace(place)
+                    dialog = null
+                })
+        }
     }
     help?.let { message ->
         AlertDialog(onDismissRequest = { help = null }, text = { Text(stringResource(message)) },

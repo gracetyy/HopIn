@@ -1,0 +1,9 @@
+<resources>
+    <string name="calendar_year">年</string>
+    <string name="calendar_start_encouragement">從下一次打卡開始，累積你的進步。</string>
+    <string name="calendar_month_totals">已完成 %1$d / %2$d</string>
+    <string name="calendar_legend">金色 · 已安排　綠色 · 已完成</string>
+    <string name="calendar_recent_activity">過去七天的打卡</string>
+    <string name="calendar_previous_period">上一段期間</string>
+    <string name="calendar_next_period">下一段期間</string>
+</resources>
