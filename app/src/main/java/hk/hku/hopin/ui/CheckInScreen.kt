@@ -66,7 +66,9 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
     val basicIssues = eligibility?.issues?.filter { it !in setOf(CheckInIssue.PHOTO_REQUIRED, CheckInIssue.AI_PENDING,
         CheckInIssue.AI_REJECTED, CheckInIssue.AI_UNAVAILABLE) }.orEmpty()
     val resultIssues = (basicIssues + checkIn.eligibility?.issues.orEmpty()).distinct()
-    val hasProblem = checkIn.error != null || resultIssues.isNotEmpty() || status == OccurrenceStatus.MISSED
+    val capturedPhotoReady = occurrence.goal.requirePhoto && evidence?.photoPath != null && basicIssues.isEmpty()
+    val closed = status == OccurrenceStatus.MISSED && !capturedPhotoReady
+    val hasProblem = !success && (checkIn.error != null || resultIssues.isNotEmpty() || closed)
     val openMap = rememberOpenPlace(occurrence.goal.place)
     var actionsOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 24.dp),
@@ -74,7 +76,7 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
         BrandHeader(occurrence.date)
         CompanionBanner(stringResource(when {
             success -> R.string.checkin_visual_success_banner
-            status == OccurrenceStatus.MISSED -> R.string.issue_closed
+            closed -> R.string.issue_closed
             hasProblem -> R.string.checkin_visual_retry_banner
             else -> R.string.checkin_visual_ready_banner
         }), Modifier.fillMaxWidth().height(70.dp), mascotWidth = 172.dp, mascotInset = 30.dp)
@@ -94,18 +96,22 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                         }
                     }
                 }
-                PhotoImage(evidence?.photoPath, Modifier.fillMaxWidth().height(116.dp), occurrence.goal.category.icon())
+                if (success || status == OccurrenceStatus.MISSED || evidence?.photoPath != null) {
+                    PhotoImage(evidence?.photoPath, Modifier.fillMaxWidth().height(116.dp), occurrence.goal.category.icon())
+                } else {
+                    MapPreview(occurrence.goal.place, Modifier.fillMaxWidth().height(148.dp), onLocate = { if (!busy && status == OccurrenceStatus.AVAILABLE) onLocate() }, deviceLocation = evidence?.location)
+                }
                 Text(when {
                     success -> stringResource(R.string.success_title)
-                    status == OccurrenceStatus.MISSED -> stringResource(R.string.issue_closed)
+                    closed -> stringResource(R.string.issue_closed)
                     hasProblem -> stringResource(R.string.checkin_visual_almost)
                     else -> occurrence.goal.title
                 }, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Plum)
                 if (success) {
                     Text(stringResource(if (checkIn.duplicate) R.string.already_completed else R.string.success_description), color = MutedPurple)
-                } else if (hasProblem && status != OccurrenceStatus.MISSED) {
+                } else if (hasProblem && !closed) {
                     Text(stringResource(R.string.checkin_visual_retry_description), color = MutedPurple, fontSize = 14.sp, lineHeight = 18.sp)
-                } else if (status != OccurrenceStatus.MISSED) {
+                } else if (!closed) {
                     Text(stringResource(R.string.checkin_description), color = MutedPurple, fontSize = 14.sp, lineHeight = 18.sp)
                 }
                 if (success) Text(occurrence.goal.title, color = MutedPurple, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -121,7 +127,7 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                     resultIssues.filterNot { it == CheckInIssue.OUTSIDE_RADIUS && evidence?.location != null }.forEach { issue -> CheckInDetail(Icons.Rounded.Info, stringResource(issue.label()), warning = true) }
                     if (status == OccurrenceStatus.UPCOMING && CheckInIssue.TOO_EARLY !in resultIssues)
                         CheckInDetail(Icons.Rounded.Schedule, stringResource(R.string.issue_too_early), warning = true)
-                    if (status == OccurrenceStatus.MISSED && CheckInIssue.WINDOW_CLOSED !in resultIssues)
+                    if (closed && CheckInIssue.WINDOW_CLOSED !in resultIssues)
                         CheckInDetail(Icons.Rounded.Schedule, stringResource(R.string.issue_closed), warning = true)
                 }
                 CheckInDetail(Icons.Rounded.Schedule,
@@ -144,8 +150,10 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                         }), Modifier.weight(1f))
                         TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) }
                     }
+                } else if (closed) {
+                    CheckInAction(stringResource(R.string.view_history), Icons.Rounded.History, onClick = onHistory)
                 } else {
-                    CheckInAction(stringResource(if (evidence == null) R.string.checkin_action else R.string.retry),
+                    if (status != OccurrenceStatus.MISSED) CheckInAction(stringResource(if (evidence == null) R.string.checkin_action else R.string.retry),
                         Icons.Rounded.Refresh, enabled = status == OccurrenceStatus.AVAILABLE, onClick = onLocate)
                     if (occurrence.goal.requirePhoto && evidence != null && basicIssues.isEmpty()) {
                         CheckInAction(stringResource(if (evidence.photoPath == null) R.string.take_photo else R.string.retake_photo), Icons.Rounded.PhotoCamera,

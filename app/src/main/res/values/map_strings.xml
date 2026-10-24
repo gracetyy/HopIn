@@ -1,0 +1,28 @@
+<resources>
+    <string name="profile">Profile</string>
+    <string name="notifications">Notifications</string>
+    <string name="map_your_location">Your location</string>
+    <string name="map_retry">Map unavailable · Retry</string>
+    <string name="map_choose_place">Choose a place</string>
+    <string name="map_search_hint">Search a place or address</string>
+    <string name="map_search">Search</string>
+    <string name="map_search_error">Search could not connect. Try again.</string>
+    <string name="map_no_results">No places found. Try another name.</string>
+    <string name="map_tab">Map</string>
+    <string name="map_saved">Saved places</string>
+    <string name="map_tap_hint">Tap the map to place the gold pin, then name this location.</string>
+    <string name="map_saved_empty">Save a place to reuse it here.</string>
+    <string name="map_radius_value">%1$d m check-in radius</string>
+    <string name="map_save_place">Save to my places</string>
+    <string name="map_use_place">Use this place</string>
+    <string name="notification_empty">Your goal reminders will appear here when check-in opens.</string>
+    <string name="notification_enable">Enable reminders</string>
+    <string name="notification_enabled">Device reminders are enabled</string>
+    <string name="notification_settings">Notification settings</string>
+    <string name="notification_timing">Reminders arrive when check-in opens. Android may delay delivery to save battery.</string>
+    <string name="notification_unread">Unread</string>
+    <string name="notification_channel">Goal reminders</string>
+    <string name="notification_checkin_at">Check in at %1$s</string>
+    <string name="home_day_summary">Today’s progress</string>
+    <string name="home_day_completed">%1$d of %2$d goals completed today</string>
+</resources>
