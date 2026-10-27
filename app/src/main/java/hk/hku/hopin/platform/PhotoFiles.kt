@@ -10,7 +10,9 @@ import java.util.UUID
 object PhotoFiles {
     /** Destination for TakePicture; the caller accepts evidence after a successful result. */
     fun create(context: Context): Uri {
-        val directory = File(context.filesDir, "photos")
+        val userId = ((context.applicationContext as hk.hku.hopin.HopInApplication).auth.status.value as? hk.hku.hopin.data.AuthStatus.SignedIn)?.userId
+            ?: throw IOException("Sign in to take a photo")
+        val directory = File(context.filesDir, "photos/$userId")
         if (!directory.isDirectory && !directory.mkdirs()) {
             throw IOException("Photo storage is unavailable")
         }
@@ -25,12 +27,17 @@ object PhotoFiles {
             "Photo URI must belong to this app"
         }
         val parts = uri.pathSegments
-        require(parts.size == 2 && parts[0] == "checkins") { "Invalid photo URI" }
-        val name = parts[1]
+        require(parts.size in 2..3 && parts[0] == "checkins") { "Invalid photo URI" }
+        val name = parts.last()
         require(name.endsWith(".jpg") &&
             runCatching { UUID.fromString(name.removeSuffix(".jpg")).toString() }.getOrNull() ==
             name.removeSuffix(".jpg")) { "Invalid photo filename" }
-        val directory = File(context.filesDir, "photos").canonicalFile
+        val folder = if (parts.size == 3) {
+            val owner = parts[1]
+            require(runCatching { UUID.fromString(owner).toString() }.getOrNull() == owner)
+            "photos/$owner"
+        } else "photos"
+        val directory = File(context.filesDir, folder).canonicalFile
         val file = File(directory, name).canonicalFile
         require(file.parentFile == directory) { "Invalid photo path" }
         return file.path

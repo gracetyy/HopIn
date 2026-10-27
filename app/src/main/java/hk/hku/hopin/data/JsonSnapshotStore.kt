@@ -11,12 +11,26 @@ import org.json.JSONObject
 
 class JsonSnapshotStore(file: File) : SnapshotStore {
     private val atomicFile = AtomicFile(file)
-
     override suspend fun read(): GoalSnapshot? = withContext(Dispatchers.IO) {
         if (!atomicFile.baseFile.exists()) return@withContext null
-        val root = JSONObject(atomicFile.openRead().bufferedReader().use { it.readText() })
+        SnapshotJson.decode(JSONObject(atomicFile.openRead().bufferedReader().use { it.readText() }))
+    }
+    override suspend fun write(snapshot: GoalSnapshot) = withContext(Dispatchers.IO) {
+        val output = atomicFile.startWrite()
+        try {
+            output.write(SnapshotJson.encode(snapshot).toString().toByteArray(Charsets.UTF_8))
+            atomicFile.finishWrite(output)
+        } catch (error: Throwable) {
+            atomicFile.failWrite(output)
+            throw error
+        }
+    }
+}
+
+object SnapshotJson {
+    fun decode(root: JSONObject): GoalSnapshot {
         require(root.getInt("version") == 1) { "Unsupported local data version" }
-        GoalSnapshot(
+        return GoalSnapshot(
             goals = root.getJSONArray("goals").objects().map(::readGoal),
             categories = root.optJSONArray("categories")?.objects()?.map(::readCategory) ?: GoalCategory.entries,
             savedPlaces = root.optJSONArray("savedPlaces")?.objects()?.map { SavedPlace(it.getString("id"), readPlace(it.getJSONObject("place"))) } ?: emptyList(),
@@ -29,10 +43,10 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
                 cursors.keys().asSequence().associateWith { LocalDate.parse(cursors.getString(it)) }
             },
         )
-    }
 
-    override suspend fun write(snapshot: GoalSnapshot) = withContext(Dispatchers.IO) {
-        val root = JSONObject().put("version", 1)
+    }
+    fun encode(snapshot: GoalSnapshot): JSONObject {
+        return JSONObject().put("version", 1)
             .put("through", JSONObject(snapshot.materializedThrough.mapValues { it.value.toString() }))
             .put("categories", JSONArray(snapshot.categories.map(::writeCategory)))
             .put("savedPlaces", JSONArray(snapshot.savedPlaces.map { JSONObject().put("id", it.id).put("place", writePlace(it.place)) }))
@@ -43,24 +57,16 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
                 JSONObject().put("occurrence", writeOccurrence(it.occurrence))
                     .put("evidence", writeEvidence(it.evidence)).put("coins", it.coins)
             }))
-        val output = atomicFile.startWrite()
-        try {
-            output.write(root.toString().toByteArray(Charsets.UTF_8))
-            atomicFile.finishWrite(output)
-        } catch (error: Throwable) {
-            atomicFile.failWrite(output)
-            throw error
-        }
-    }
 
+    }
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
-    private fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey)
+    fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey)
     private fun readCategory(json: JSONObject) = GoalCategory(json.getString("id"), json.getString("name"), json.optString("icon", "star"))
-    private fun writePlace(value: Place) = JSONObject().put("name", value.name).put("lat", value.latitude).put("lon", value.longitude).put("radius", value.radiusMeters)
+    fun writePlace(value: Place) = JSONObject().put("name", value.name).put("lat", value.latitude).put("lon", value.longitude).put("radius", value.radiusMeters)
     private fun readPlace(json: JSONObject) = Place(json.getString("name"), json.getDouble("lat"), json.getDouble("lon"), json.getInt("radius"))
 
-    private fun writeGoal(goal: Goal): JSONObject = JSONObject().apply {
+    fun writeGoal(goal: Goal): JSONObject = JSONObject().apply {
         put("id", goal.id); put("title", goal.title); put("category", writeCategory(goal.category))
         put("place", JSONObject().put("name", goal.place.name).put("lat", goal.place.latitude)
             .put("lon", goal.place.longitude).put("radius", goal.place.radiusMeters))
@@ -89,12 +95,12 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
         .put("goal", writeGoal(value.goal)).put("date", value.date.toString())
         .put("scheduled", value.scheduledAt.toString()).put("opens", value.opensAt.toString()).put("closes", value.closesAt.toString())
 
-    private fun readOccurrence(json: JSONObject) = Occurrence(
+    fun readOccurrence(json: JSONObject) = Occurrence(
         json.getString("id"), readGoal(json.getJSONObject("goal")), LocalDate.parse(json.getString("date")),
         Instant.parse(json.getString("scheduled")), Instant.parse(json.getString("opens")), Instant.parse(json.getString("closes")),
     )
 
-    private fun writeEvidence(value: CheckInEvidence) = JSONObject().apply {
+    fun writeEvidence(value: CheckInEvidence) = JSONObject().apply {
         put("captured", value.capturedAt.toString()); put("photo", value.photoPath ?: JSONObject.NULL)
         put("verdict", value.photoVerdict.name)
         put("location", value.location?.let {
@@ -103,7 +109,7 @@ class JsonSnapshotStore(file: File) : SnapshotStore {
         } ?: JSONObject.NULL)
     }
 
-    private fun readEvidence(json: JSONObject): CheckInEvidence {
+    fun readEvidence(json: JSONObject): CheckInEvidence {
         val location = json.optJSONObject("location")
         return CheckInEvidence(
             Instant.parse(json.getString("captured")), location?.let {

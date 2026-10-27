@@ -46,8 +46,7 @@
     <string name="history">History</string>
     <string name="today">Today</string>
     <string name="encouragement">You’ve got this!</string>
-    <string name="local_workspace">Local workspace</string>
-    <string name="local_description">Your goals and check-ins are saved on this device. Sample goals help you explore.</string>
+    <string name="account_description">Your goals, check-ins and coins are saved to your signed-in account.</string>
     <string name="next_goal">Your next step</string>
     <string name="your_goals">Your goals</string>
     <string name="new_goal">New goal</string>
@@ -137,9 +136,9 @@
     <string name="issue_photo">Take a photo to complete this check-in.</string>
     <string name="issue_ai_pending">Your photo still needs verification.</string>
     <string name="issue_ai_rejected">The photo didn’t match this goal. Try a clearer photo of the activity or place.</string>
-    <string name="issue_ai_unavailable">Photo verification is unavailable. Check the service setup or retry while the window is open.</string>
+    <string name="issue_ai_unavailable">Photo verification is unavailable. Your captured evidence is kept; please retry.</string>
     <string name="error_storage">Your changes couldn’t be saved. Please try again.</string>
-    <string name="error_loading">Your local goals couldn’t be loaded. Your saved data is still on this device.</string>
+    <string name="error_loading">Your account goals could not be loaded. Check your connection and retry.</string>
     <string name="error_location">A current location couldn’t be found. Enable device location and try again outdoors.</string>
     <string name="error_permission">Allow location access to check in. Precise location gives a more accurate result.</string>
     <string name="error_camera">The photo wasn’t captured. Try opening the camera again.</string>
@@ -166,4 +165,8 @@
         <item quantity="one">%1$d of %2$d goal completed</item>
         <item quantity="other">%1$d of %2$d goals completed</item>
     </plurals>
+    <string name="cloud_import_title">Review device goals</string>
+    <string name="cloud_import_description">Select your own goals to copy to your account. Categories and saved places are included. Imported history is kept with zero cloud coins; your original device file is retained.</string>
+    <string name="cloud_import_action">Import selected</string>
+    <string name="cloud_keep_device">Keep on this device</string>
 </resources>

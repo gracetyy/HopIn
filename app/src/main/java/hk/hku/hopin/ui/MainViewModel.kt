@@ -21,9 +21,11 @@ data class MainState(
     val snapshot: GoalSnapshot = GoalSnapshot(),
     val now: Instant = Instant.now(),
     val loading: Boolean = true,
+    val hasLoaded: Boolean = false,
     val error: AppError? = null,
     val saving: Boolean = false,
     val openingOccurrence: Boolean = false,
+    val legacy: GoalSnapshot? = null,
 )
 data class CheckInState(
     val occurrenceId: String = "",
@@ -52,6 +54,9 @@ class MainViewModel(
             repository.snapshot.collect { mutableState.value = mutableState.value.copy(snapshot = it) }
         }
         refresh()
+        if (repository is hk.hku.hopin.data.CloudGoalRepository) viewModelScope.launch {
+            repository.legacy.collect { mutableState.value = mutableState.value.copy(legacy = it) }
+        }
         viewModelScope.launch {
             while (true) {
                 delay(1_000)
@@ -67,7 +72,7 @@ class MainViewModel(
         viewModelScope.launch {
             try {
                 repository.refresh(clock.instant(), through)
-                mutableState.value = mutableState.value.copy(loading = false, error = null)
+                mutableState.value = mutableState.value.copy(loading = false, hasLoaded = true, error = null)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 mutableState.value = mutableState.value.copy(loading = false, error = AppError.LOAD)
@@ -129,7 +134,9 @@ class MainViewModel(
     fun deletePlace(id: String) = updateCatalog({ repository.deleteSavedPlace(id) })
     fun setDisplayName(name: String) = updateCatalog({ repository.setDisplayName(name) })
 
-    fun pause(goal: Goal) = save(goal.copy(paused = !goal.paused)) {}
+    fun pause(goal: Goal) = updateCatalog({ repository.setPaused(goal.id, !goal.paused, clock.instant()) })
+    fun importLegacy(ids: Set<String>) = updateCatalog({ (repository as hk.hku.hopin.data.CloudGoalRepository).importLegacy(ids) })
+    fun keepLegacyOnDevice() { (repository as? hk.hku.hopin.data.CloudGoalRepository)?.keepLegacyOnDevice() }
     fun clearError() { mutableState.value = mutableState.value.copy(error = null) }
 
     suspend fun currentLocation(): LocationEvidence = locationSource.current(GoalDefaults.RADIUS_METERS)
@@ -189,7 +196,7 @@ class MainViewModel(
         if (!occurrence.goal.requirePhoto) evidence = evidence.copy(capturedAt = clock.instant())
         checkJob = viewModelScope.launch {
             try {
-                if (occurrence.goal.requireAi && evidence.photoPath != null) {
+                if (repository !is hk.hku.hopin.data.CloudGoalRepository && occurrence.goal.requireAi && evidence.photoPath != null) {
                     val preliminary = CheckInPolicy.evaluate(occurrence, evidence)
                     if (preliminary.issues.any { it !in setOf(CheckInIssue.AI_PENDING, CheckInIssue.AI_REJECTED, CheckInIssue.AI_UNAVAILABLE) }) {
                         mutableCheckIn.value = initial.copy(eligibility = preliminary)

@@ -1,0 +1,147 @@
+package hk.hku.hopin.data
+
+import hk.hku.hopin.BuildConfig
+import hk.hku.hopin.domain.*
+import java.io.File
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+/** Each mutation changes one record in a server transaction and returns the account view. */
+class CloudGoalRepository(
+    private val auth: AuthRepository,
+    private val userId: String,
+    private val legacyStore: SnapshotStore,
+    private val importPreferences: android.content.SharedPreferences,
+) : GoalRepository {
+    private val client = OkHttpClient()
+    private val mutex = Mutex()
+    private val state = MutableStateFlow(GoalSnapshot())
+    override val snapshot = state.asStateFlow()
+    private val loadedState = MutableStateFlow(false)
+    val loaded = loadedState.asStateFlow()
+    private var through = LocalDate.now()
+    private val sessionId = (auth.status.value as AuthStatus.SignedIn).sessionId
+    private val legacyState = MutableStateFlow<GoalSnapshot?>(null)
+    val legacy = legacyState.asStateFlow()
+    private var checkedLegacy = false
+    private fun requireSession() {
+        check((auth.status.value as? AuthStatus.SignedIn)?.sessionId == sessionId) { "Account session changed" }
+    }
+
+    private suspend fun request(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+        requireSession()
+        val token = auth.accessTokenFor(userId)
+        val request = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + path)
+            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
+            .header("Authorization", "Bearer $token")
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use {
+            val raw = it.body?.string().orEmpty()
+            if (!it.isSuccessful) throw java.io.IOException("Cloud request failed (${it.code})")
+            JSONObject(raw)
+        }
+    }
+
+    private suspend fun sync(operation: String = "refresh", item: JSONObject = JSONObject()) {
+        val result = request("/rest/v1/rpc/hopin_sync", JSONObject().put("operation", operation)
+            .put("item", item).put("through_date", through.toString()))
+        requireSession()
+        state.value = SnapshotJson.decode(result)
+        loadedState.value = true
+    }
+
+    override suspend fun refresh(now: Instant, through: LocalDate) = mutex.withLock {
+        this.through = maxOf(this.through, through)
+        sync()
+        if (!checkedLegacy) {
+            if (!importPreferences.getBoolean(userId, false)) legacyState.value = legacyStore.read()
+            checkedLegacy = true
+        }
+    }
+
+    /** The user selects which device goals to import; historical entries earn zero server coins. */
+    suspend fun importLegacy(goalIds: Set<String>) = mutex.withLock {
+        val old = legacyState.value ?: return@withLock
+        val completions = old.completions.filter { it.occurrence.goal.id in goalIds }.map { completion ->
+            val path = completion.evidence.photoPath
+            val remote = if (path == null || path.startsWith("cloud:")) path else "cloud:" + uploadPhoto(path)
+            completion.copy(evidence = completion.evidence.copy(photoPath = remote), coins = 0)
+        }
+        val selected = old.copy(goals = old.goals.filter { it.id in goalIds }, completions = completions)
+        val result = request("/rest/v1/rpc/hopin_import_legacy", JSONObject().put("snapshot", SnapshotJson.encode(selected)))
+        requireSession()
+        state.value = SnapshotJson.decode(result)
+        importPreferences.edit().putBoolean(userId, true).apply()
+        legacyState.value = null
+    }
+
+    fun keepLegacyOnDevice() {
+        legacyState.value = null
+    }
+    override suspend fun save(goal: Goal, now: Instant) = mutex.withLock { sync("save_goal", SnapshotJson.writeGoal(goal)) }
+    override suspend fun setPaused(id: String, paused: Boolean, now: Instant) = mutex.withLock {
+        sync("pause", JSONObject().put("id", id).put("paused", paused))
+    }
+    override suspend fun saveCategory(category: GoalCategory, now: Instant) = mutex.withLock { sync("save_category", SnapshotJson.writeCategory(category)) }
+    override suspend fun deleteCategory(id: String, replacementId: String?, now: Instant) = mutex.withLock {
+        sync("delete_category", JSONObject().put("id", id).put("replacement", replacementId ?: JSONObject.NULL))
+    }
+    override suspend fun saveSavedPlace(savedPlace: SavedPlace) = mutex.withLock {
+        sync("save_place", JSONObject().put("id", savedPlace.id).put("place", SnapshotJson.writePlace(savedPlace.place)))
+    }
+    override suspend fun deleteSavedPlace(id: String) = mutex.withLock { sync("delete_place", JSONObject().put("id", id)) }
+    override suspend fun setDisplayName(name: String) = mutex.withLock { sync("display_name", JSONObject().put("name", name)) }
+
+    override suspend fun complete(occurrenceId: String, evidence: CheckInEvidence): CompletionResult = mutex.withLock {
+        val occurrence = state.value.occurrences.firstOrNull { it.id == occurrenceId }
+            ?: return@withLock CompletionResult.MissingOccurrence
+        val existing = state.value.completions.firstOrNull { it.occurrence.id == occurrenceId }
+        if (existing != null) return@withLock CompletionResult.Accepted(existing, true)
+        val basic = CheckInPolicy.evaluate(occurrence, evidence)
+        if (basic.issues.any { it !in setOf(CheckInIssue.AI_PENDING, CheckInIssue.AI_UNAVAILABLE, CheckInIssue.AI_REJECTED) }) {
+            return@withLock CompletionResult.Rejected(basic)
+        }
+        val remotePhoto = evidence.photoPath?.let { path ->
+            if (path.startsWith("cloud:")) path.removePrefix("cloud:") else uploadPhoto(path)
+        }
+        val json = SnapshotJson.writeEvidence(evidence).put("photo", remotePhoto ?: JSONObject.NULL)
+        val result = request(if (occurrence.goal.requireAi) "/functions/v1/complete-checkin" else "/rest/v1/rpc/hopin_complete",
+            JSONObject().put("occurrence_id", occurrenceId).put("evidence", json))
+        if (result.optBoolean("missing")) return@withLock CompletionResult.MissingOccurrence
+        result.optJSONArray("issues")?.let { issues ->
+            return@withLock CompletionResult.Rejected(Eligibility((0 until issues.length()).map { CheckInIssue.valueOf(issues.getString(it)) },
+                if (result.isNull("distance")) null else result.optDouble("distance")))
+        }
+        val completion = result.getJSONObject("completion").let {
+            Completion(SnapshotJson.readOccurrence(it.getJSONObject("occurrence")), SnapshotJson.readEvidence(it.getJSONObject("evidence")), it.getInt("coins"))
+        }
+        // Publish an accepted reward even if the following refresh is temporarily unavailable.
+        requireSession()
+        state.value = state.value.copy(completions = state.value.completions.filterNot { it.occurrence.id == occurrenceId } + completion)
+        CompletionResult.Accepted(completion, result.getBoolean("alreadyCompleted"))
+    }
+
+    private suspend fun uploadPhoto(path: String): String = withContext(Dispatchers.IO) {
+        val file = File(path)
+        require(file.isFile && file.length() > 0) { "Photo required" }
+        val objectPath = "$userId/${UUID.randomUUID()}.jpg"
+        val token = auth.accessTokenFor(userId)
+        val request = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/checkin-photos/$objectPath")
+            .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY).header("Authorization", "Bearer $token")
+            .post(file.readBytes().toRequestBody("image/jpeg".toMediaType())).build()
+        client.newCall(request).execute().use { if (!it.isSuccessful) throw java.io.IOException("Photo upload failed (${it.code})") }
+        objectPath
+    }
+}

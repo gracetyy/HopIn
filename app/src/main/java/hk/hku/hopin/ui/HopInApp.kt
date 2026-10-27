@@ -8,6 +8,8 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material.icons.outlined.*
@@ -57,6 +59,27 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
     val app = context.applicationContext as HopInApplication
     val username by app.auth.username.collectAsStateWithLifecycle()
     val reminders by app.reminders.inbox.collectAsStateWithLifecycle()
+    var reviewingLegacy by remember { mutableStateOf(false) }
+    var legacySelection by remember { mutableStateOf(setOf<String>()) }
+    if (reviewingLegacy && state.legacy != null) {
+        AlertDialog(onDismissRequest = { reviewingLegacy = false },
+            title = { Text(stringResource(R.string.cloud_import_title)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text(stringResource(R.string.cloud_import_description))
+                    state.legacy!!.goals.forEach { goal ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = goal.id in legacySelection, onCheckedChange = { selected ->
+                                legacySelection = if (selected) legacySelection + goal.id else legacySelection - goal.id
+                            })
+                            Text(goal.title)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { model.importLegacy(legacySelection); reviewingLegacy = false }) { Text(stringResource(R.string.cloud_import_action)) } },
+            dismissButton = { TextButton(onClick = { model.keepLegacyOnDevice(); reviewingLegacy = false }) { Text(stringResource(R.string.cloud_keep_device)) } })
+    }
     var pickingPlace by remember { mutableStateOf(false) }
     var placeId by remember { mutableStateOf<String?>(null) }
     var initialPlace by remember { mutableStateOf<Place?>(null) }
@@ -76,14 +99,14 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh(); if (!state.loading) app.reminders.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
     val openOccurrence: (String) -> Unit = { id ->
         model.openOccurrence(id) {
             nav.navigate("checkin/${Uri.encode(id)}") { launchSingleTop = true }
         }
     }
-    LaunchedEffect(pendingOccurrence, state.loading) {
-        if (pendingOccurrence != null && !state.loading) {
+    LaunchedEffect(pendingOccurrence, state.loading, state.hasLoaded) {
+        if (pendingOccurrence != null && !state.loading && state.hasLoaded) {
             model.openOccurrence(pendingOccurrence) {
                 app.reminders.markRead(pendingOccurrence)
                 nav.navigate("checkin/${Uri.encode(pendingOccurrence)}") { launchSingleTop = true }
@@ -126,6 +149,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             }
         }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
+            if (state.legacy != null) TextButton(onClick = { reviewingLegacy = true }) { Text(stringResource(R.string.cloud_import_title)) }
             if (state.openingOccurrence) LinearProgressIndicator(Modifier.fillMaxWidth(), color = MutedPurple)
             state.error?.let { error ->
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -135,7 +159,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             }
             if (state.loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MutedPurple) }
-            } else NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
+            } else if (state.hasLoaded) NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
                 composable("home") {
                     HomeScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor") }, actions.onProfile,
                         onPet = { navigateTopLevel("pet") }, onGoals = { navigateTopLevel("goals") })
@@ -211,7 +235,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
         title = { Text(stringResource(R.string.workspace_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.local_description))
+                Text(stringResource(R.string.account_description))
                 Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
                 listOf("" to R.string.system_language, "en" to R.string.english, "zh-Hant" to R.string.traditional_chinese).forEach { (code, label) ->
                     TextButton(onClick = { workspace = false; onLanguage(code) }) { Text(stringResource(label)) }

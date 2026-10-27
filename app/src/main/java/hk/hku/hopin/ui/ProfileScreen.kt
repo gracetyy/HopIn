@@ -37,7 +37,7 @@ fun ProfileScreen(snapshot: GoalSnapshot, now: java.time.Instant, onHistory: () 
     var confirmDeletion by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    var localInfo by remember { mutableStateOf(false) }
+    var accountInfo by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val takenMessage = stringResource(R.string.profile_username_taken)
     val saveErrorMessage = stringResource(R.string.profile_username_save_failed)
@@ -65,7 +65,7 @@ fun ProfileScreen(snapshot: GoalSnapshot, now: java.time.Instant, onHistory: () 
             ProfileLink(R.string.catalog_categories, R.string.catalog_categories_detail, Icons.Rounded.GridView, onCategories)
             ProfileLink(R.string.catalog_notifications, R.string.catalog_notifications_detail, Icons.Rounded.Notifications, onNotifications)
             ProfileLink(R.string.catalog_language, R.string.catalog_language_detail, Icons.Rounded.Language, onLanguage)
-            ProfileLink(R.string.catalog_local, R.string.catalog_local_detail, Icons.Rounded.Storage) { localInfo = true }
+            ProfileLink(R.string.catalog_account, R.string.catalog_account_detail, Icons.Rounded.Storage) { accountInfo = true }
         }
       }
       OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
@@ -100,8 +100,8 @@ fun ProfileScreen(snapshot: GoalSnapshot, now: java.time.Instant, onHistory: () 
             Text(stringResource(R.string.catalog_save))
         } },
         dismissButton = { TextButton(onClick = { editing = false }, enabled = !savingName) { Text(stringResource(R.string.catalog_cancel)) } })
-    if (localInfo) AlertDialog(onDismissRequest = { localInfo = false }, title = { Text(stringResource(R.string.catalog_local)) },
-        text = { Text(stringResource(R.string.catalog_local_info)) }, confirmButton = { TextButton(onClick = { localInfo = false }) { Text(stringResource(R.string.catalog_done)) } })
+    if (accountInfo) AlertDialog(onDismissRequest = { accountInfo = false }, title = { Text(stringResource(R.string.catalog_account)) },
+        text = { Text(stringResource(R.string.catalog_account_info)) }, confirmButton = { TextButton(onClick = { accountInfo = false }) { Text(stringResource(R.string.catalog_done)) } })
     if (confirmDeletion) AlertDialog(onDismissRequest = { if (!deleting) confirmDeletion = false },
         title = { Text(stringResource(R.string.auth_delete_account)) },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -139,6 +139,9 @@ class GoalReminderReceiver : BroadcastReceiver() {
                     app.goalsForUser(status.userId).refresh(app.clock.instant(), app.clock.instant().atZone(app.clock.zone).toLocalDate())
                     app.reminders.refresh()
                 }
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                // Retain the last known reminder state so a network failure can be retried.
             } finally {
                 pending.finish()
             }

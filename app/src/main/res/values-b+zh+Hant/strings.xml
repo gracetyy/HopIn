@@ -46,8 +46,7 @@
     <string name="history">紀錄</string>
     <string name="today">今天</string>
     <string name="encouragement">你做得到！</string>
-    <string name="local_workspace">本機空間</string>
-    <string name="local_description">你的目標和打卡紀錄會儲存在這部裝置。先用範例目標探索一下吧。</string>
+    <string name="account_description">目標、打卡紀錄和金幣會儲存至已登入的帳戶。</string>
     <string name="next_goal">你的下一步</string>
     <string name="your_goals">你的目標</string>
     <string name="new_goal">新增目標</string>
@@ -137,9 +136,9 @@
     <string name="issue_photo">拍一張照片，就可以完成這次打卡。</string>
     <string name="issue_ai_pending">照片正在等待驗證。</string>
     <string name="issue_ai_rejected">照片與目標不符。請拍攝更清楚的活動或地點照片，再試一次。</string>
-    <string name="issue_ai_unavailable">照片驗證服務暫時未能使用。請檢查服務設定，或在打卡時段內再試。</string>
+    <string name="issue_ai_unavailable">照片驗證暫時未能使用。已拍攝的證據會保留，請重試。</string>
     <string name="error_storage">儲存時遇到問題，請再試一次。</string>
-    <string name="error_loading">讀取目標時遇到問題。已儲存的資料仍保留在這部裝置上。</string>
+    <string name="error_loading">未能讀取帳戶目標。請檢查網絡連線並重試。</string>
     <string name="error_location">暫時未能取得目前位置。請開啟裝置的定位功能，並到戶外再試。</string>
     <string name="error_permission">請允許位置存取權限以便打卡。使用精確位置可提高定位準確度。</string>
     <string name="error_camera">拍照時遇到問題，請重新開啟相機再試。</string>
@@ -163,4 +162,8 @@
     <plurals name="progress_count">
         <item quantity="other">已完成 %1$d / %2$d 個目標</item>
     </plurals>
+    <string name="cloud_import_title">檢視裝置目標</string>
+    <string name="cloud_import_description">選擇要複製至帳戶的個人目標。分類及已儲存地點亦會一併匯入。匯入紀錄的雲端金幣為零；原有裝置檔案會保留。</string>
+    <string name="cloud_import_action">匯入已選目標</string>
+    <string name="cloud_keep_device">保留於此裝置</string>
 </resources>

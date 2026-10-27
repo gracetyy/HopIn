@@ -2,4 +2,7 @@
 verify_jwt = false
 
 [functions.delete-account]
-verify_jwt = true
+verify_jwt = false
+
+[functions.complete-checkin]
+verify_jwt = false

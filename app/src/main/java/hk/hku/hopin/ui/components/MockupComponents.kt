@@ -113,13 +113,21 @@ fun rememberOpenPlace(place: Place): () -> Unit {
 @Composable
 fun PhotoImage(path: String?, modifier: Modifier, categoryIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.PhotoCamera) {
     val width = LocalResources.current.displayMetrics.widthPixels
+    val app = LocalContext.current.applicationContext as hk.hku.hopin.HopInApplication
     val image by produceState<android.graphics.Bitmap?>(null, path) {
         value = if (path == null) null else withContext(Dispatchers.IO) {
+            try {
+            val bytes = if (path.startsWith("cloud:")) app.auth.readPhoto(path.removePrefix("cloud:")) else null
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(path, bounds)
+            if (bytes == null) BitmapFactory.decodeFile(path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             var sample = 1
             while (bounds.outWidth / (sample * 2) >= width) sample *= 2
-            BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+            val options = BitmapFactory.Options().apply { inSampleSize = sample }
+            if (bytes == null) BitmapFactory.decodeFile(path, options) else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            } catch (error: Exception) {
+                if (error is kotlinx.coroutines.CancellationException) throw error
+                null
+            }
         }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(SoftPurple), contentAlignment = Alignment.Center) {

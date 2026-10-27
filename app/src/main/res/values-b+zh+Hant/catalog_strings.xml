@@ -15,9 +15,9 @@
     <string name="catalog_notifications_detail">設定提醒</string>
     <string name="catalog_language">語言</string>
     <string name="catalog_language_detail">選擇應用程式語言</string>
-    <string name="catalog_local">本機資料</string>
-    <string name="catalog_local_detail">關於已儲存資料</string>
-    <string name="catalog_local_info">目標、簽到、分類、地點及名稱均儲存在此裝置。</string>
+    <string name="catalog_account">帳戶資料</string>
+    <string name="catalog_account_detail">關於已儲存資料</string>
+    <string name="catalog_account_info">目標、打卡紀錄、分類、已儲存地點和金幣會儲存至你的帳戶，可在其他裝置登入後查看。提醒通知會在此裝置上排程。</string>
     <string name="catalog_name">名稱</string>
     <string name="catalog_save">儲存</string>
     <string name="catalog_cancel">取消</string>

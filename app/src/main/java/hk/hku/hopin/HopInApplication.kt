@@ -34,13 +34,13 @@ class HopInApplication : Application() {
             if (preferences.getString("user_id", null) != userId) reminders.clear()
             preferences.edit().putString("user_id", userId).apply()
             activeUserId = userId
-            activeGoals = LocalGoalRepository(JsonSnapshotStore(File(filesDir, "goals-$userId.json"))) {
-                SampleGoals.create(clock.instant(), clock.zone)
-            }
+            activeGoals = CloudGoalRepository(auth, userId, JsonSnapshotStore(File(filesDir, "goals-$userId.json")), getSharedPreferences("cloud_import", MODE_PRIVATE))
             val repository = goals
             reminderJob = applicationScope.launch {
-                repository.refresh(clock.instant(), clock.instant().atZone(clock.zone).toLocalDate())
-                repository.snapshot.collect { reminders.sync(it) }
+                if (repository is CloudGoalRepository) {
+                    kotlinx.coroutines.flow.combine(repository.snapshot, repository.loaded) { snapshot, loaded -> snapshot to loaded }
+                        .collect { (snapshot, loaded) -> if (loaded) reminders.sync(snapshot) }
+                } else repository.snapshot.collect { reminders.sync(it) }
             }
         }
         return goals
@@ -64,6 +64,9 @@ class HopInApplication : Application() {
             val goalFile = File(filesDir, "goals-$userId.json")
             listOf(goalFile, File(goalFile.path + ".new"), File(goalFile.path + ".bak"))
                 .forEach { if (it.exists() && !it.delete()) throw java.io.IOException("Could not delete local goals") }
+            val ownedPhotos = File(filesDir, "photos/$userId")
+            if (ownedPhotos.exists() && !ownedPhotos.deleteRecursively()) throw java.io.IOException("Could not delete account photos")
+            getSharedPreferences("cloud_import", MODE_PRIVATE).edit().remove(userId).apply()
             val photoDirectory = File(filesDir, "photos").canonicalFile
             photoPaths.forEach { path ->
                 val photo = File(path).canonicalFile
@@ -83,7 +86,7 @@ class HopInApplication : Application() {
                 when (status) {
                     is AuthStatus.SignedIn -> goalsForUser(status.userId)
                     AuthStatus.SignedOut -> clearUser()
-                    AuthStatus.Loading -> Unit
+                    AuthStatus.Loading, AuthStatus.RestoreFailed -> Unit
                 }
             }
         }

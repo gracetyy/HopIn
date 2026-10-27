@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -23,17 +24,18 @@ import org.json.JSONObject
 sealed interface AuthStatus {
     data object Loading : AuthStatus
     data object SignedOut : AuthStatus
-    data class SignedIn(val userId: String) : AuthStatus
+    data object RestoreFailed : AuthStatus
+    data class SignedIn(val userId: String, val sessionId: String = java.util.UUID.randomUUID().toString()) : AuthStatus
 }
 
-class AuthException(message: String) : Exception(message)
+open class AuthException(message: String) : Exception(message)
+private class AuthHttpException(val invalidRefresh: Boolean, message: String) : AuthException(message)
 class UsernameTakenException : Exception()
 class SamePasswordException : Exception()
 
-class AuthRepository(context: Context) {
+class AuthRepository(context: Context, private val client: OkHttpClient = OkHttpClient()) {
     private val url = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY
-    private val client = OkHttpClient()
     private val store = EncryptedSessionStore(context)
     private val mutableStatus = MutableStateFlow<AuthStatus>(AuthStatus.Loading)
     val status = mutableStatus.asStateFlow()
@@ -41,10 +43,12 @@ class AuthRepository(context: Context) {
     val username = mutableUsername.asStateFlow()
     private var session: JSONObject? = null
     private var recoveryToken: String? = null
+    private val refreshMutex = kotlinx.coroutines.sync.Mutex()
 
     val configured: Boolean get() = url.startsWith("https://") && key.startsWith("sb_publishable_")
 
     suspend fun restore() {
+        mutableStatus.value = AuthStatus.Loading
         if (!configured) {
             mutableStatus.value = AuthStatus.SignedOut
             return
@@ -57,11 +61,16 @@ class AuthRepository(context: Context) {
             // A refresh also validates that the account and refresh token still exist.
             acceptSession(request("/auth/v1/token?grant_type=refresh_token", JSONObject()
                 .put("refresh_token", saved.getString("refresh_token"))))
-        } catch (_: Exception) {
-            store.clear()
-            session = null
-            mutableUsername.value = null
-            mutableStatus.value = AuthStatus.SignedOut
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (error is AuthHttpException && error.invalidRefresh) {
+                store.clear()
+                session = null
+                mutableUsername.value = null
+                mutableStatus.value = AuthStatus.SignedOut
+            } else {
+                mutableStatus.value = AuthStatus.RestoreFailed
+            }
         }
     }
 
@@ -94,9 +103,8 @@ class AuthRepository(context: Context) {
         try {
             acceptSession(result)
         } catch (error: Exception) {
-            session = null
-            store.clear()
-            mutableUsername.value = null
+            if (error is CancellationException) throw error
+            if (session != null) mutableStatus.value = AuthStatus.RestoreFailed
             throw error
         }
     }
@@ -142,7 +150,12 @@ class AuthRepository(context: Context) {
         }
         val userId = result.optJSONObject("user")?.optString("id").orEmpty()
         if (userId.isBlank()) throw AuthException("Sign-in failed. Please try again.")
-        acceptSession(result)
+        try { acceptSession(result) }
+        catch (error: Exception) {
+            if (error is CancellationException) throw error
+            if (session != null) mutableStatus.value = AuthStatus.RestoreFailed
+            throw error
+        }
     }
 
     suspend fun updateUsername(value: String) {
@@ -165,13 +178,50 @@ class AuthRepository(context: Context) {
         mutableUsername.value = profileUsername(userId, freshAccessToken())
     }
 
-    private suspend fun freshAccessToken(): String {
+    fun requireAccount(userId: String) {
+        check((status.value as? AuthStatus.SignedIn)?.userId == userId) { "Account session changed" }
+    }
+
+    suspend fun accessTokenFor(userId: String): String {
+        requireAccount(userId)
+        val token = freshAccessToken()
+        requireAccount(userId)
+        return token
+    }
+
+    suspend fun readPhoto(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val owner = path.substringBefore('/')
+        val token = accessTokenFor(owner)
+        require(path.matches(Regex("[a-f0-9-]+/[a-f0-9-]+\\.jpg")))
+        val request = Request.Builder().url("$url/storage/v1/object/authenticated/checkin-photos/$path")
+            .header("apikey", key).header("Authorization", "Bearer $token").build()
+        client.newCall(request).execute().use {
+            if (!it.isSuccessful) throw java.io.IOException("Photo retrieval failed (${it.code})")
+            val bytes = it.body?.bytes() ?: throw java.io.IOException("Photo unavailable")
+            requireAccount(owner)
+            bytes
+        }
+    }
+
+    private suspend fun freshAccessToken(): String = refreshMutex.withLock {
         val current = session ?: throw AuthException("Sign in again to change your username.")
         if (current.optLong("expires_at") <= System.currentTimeMillis() / 1000 + 30) {
-            acceptSession(request("/auth/v1/token?grant_type=refresh_token", JSONObject()
-                .put("refresh_token", current.getString("refresh_token"))))
+            val refreshed = try {
+                request("/auth/v1/token?grant_type=refresh_token", JSONObject()
+                    .put("refresh_token", current.getString("refresh_token")))
+            } catch (error: AuthHttpException) {
+                if (error.invalidRefresh && session === current) {
+                    store.clear()
+                    session = null
+                    mutableUsername.value = null
+                    mutableStatus.value = AuthStatus.SignedOut
+                }
+                throw error
+            }
+            if (session !== current) throw AuthException("Account session changed")
+            acceptSession(refreshed, refreshing = true)
         }
-        return session?.optString("access_token").orEmpty()
+        session?.optString("access_token").orEmpty()
     }
 
     suspend fun signOut() {
@@ -213,7 +263,7 @@ class AuthRepository(context: Context) {
         return rows.getJSONObject(0).getString("username")
     }
 
-    private suspend fun acceptSession(value: JSONObject) {
+    private suspend fun acceptSession(value: JSONObject, refreshing: Boolean = false) {
         val userId = value.optJSONObject("user")?.optString("id").orEmpty()
         if (userId.isBlank() || value.optString("refresh_token").isBlank()) {
             throw AuthException("Session could not be saved.")
@@ -221,12 +271,13 @@ class AuthRepository(context: Context) {
         if (value.optLong("expires_at") == 0L) {
             value.put("expires_at", System.currentTimeMillis() / 1000 + value.optLong("expires_in", 3600))
         }
-        val currentUsername = profileUsername(userId, value.getString("access_token"))
         store.write(value)
         session = value
+        val currentUsername = profileUsername(userId, value.getString("access_token"))
+        if (session !== value) throw AuthException("Account session changed")
         recoveryToken = null
         mutableUsername.value = currentUsername
-        mutableStatus.value = AuthStatus.SignedIn(userId)
+        if (!refreshing) mutableStatus.value = AuthStatus.SignedIn(userId)
     }
 
     private fun requireConfigured() {
@@ -260,7 +311,7 @@ class AuthRepository(context: Context) {
                     ?: error?.optString("message")?.takeIf { it.isNotBlank() }
                     ?: error?.optString("error_description")?.takeIf { it.isNotBlank() }
                     ?: "Request failed (${response.code})."
-                throw AuthException(message)
+                throw AuthHttpException(path.startsWith("/auth/v1/token?grant_type=refresh_token") && response.code in listOf(400, 401, 403), message)
             }
             if (raw.startsWith("[")) JSONObject().put("rows", org.json.JSONArray(raw))
             else if (raw.isBlank()) JSONObject() else JSONObject(raw)

@@ -18,6 +18,14 @@ Deno.serve(async (request) => {
   if (authError || !account.user) return new Response(null, { status: 401 })
 
   const userId = account.user.id
+  // Remove private evidence before Auth deletion; failures leave the account retryable.
+  while (true) {
+    const { data: photos, error: listError } = await admin.storage.from('checkin-photos').list(userId, { limit: 100 })
+    if (listError) return Response.json({ message: 'Could not list account photos. Please retry.' }, { status: 500 })
+    if (!photos?.length) break
+    const { error: removeError } = await admin.storage.from('checkin-photos').remove(photos.map(photo => `${userId}/${photo.name}`))
+    if (removeError) return Response.json({ message: 'Could not remove account photos. Please retry.' }, { status: 500 })
+  }
   const { error: deleteError } = await admin.auth.admin.deleteUser(userId, false)
   if (deleteError) {
     console.error('Could not delete Auth user', deleteError)

@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import hk.hku.hopin.data.AuthStatus
 import hk.hku.hopin.ui.AuthScreen
@@ -58,6 +62,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val status by app.auth.status.collectAsStateWithLifecycle()
             val scope = rememberCoroutineScope()
+            androidx.compose.runtime.LaunchedEffect(status) {
+                if (status is AuthStatus.SignedOut) viewModelStore.clear()
+            }
             val changeLanguage: (String) -> Unit = { language ->
                 getSharedPreferences("preferences", MODE_PRIVATE).edit().putString("language", language).apply()
                 recreate()
@@ -65,14 +72,23 @@ class MainActivity : ComponentActivity() {
             HopInTheme {
                 when (val current = status) {
                     AuthStatus.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    AuthStatus.RestoreFailed -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(stringResource(R.string.auth_network_error))
+                            Button(onClick = { scope.launch { app.auth.restore() } }) { Text(stringResource(R.string.retry)) }
+                            androidx.compose.material3.TextButton(onClick = { scope.launch { app.auth.signOut() } }) {
+                                Text(stringResource(R.string.auth_sign_out))
+                            }
+                        }
+                    }
                     AuthStatus.SignedOut -> AuthScreen(app.auth, changeLanguage)
-                    is AuthStatus.SignedIn -> key(current.userId) {
-                        val factory = remember(current.userId) {
+                    is AuthStatus.SignedIn -> key(current.sessionId) {
+                        val factory = remember(current.sessionId) {
                             viewModelFactory {
                                 initializer { MainViewModel(app.goalsForUser(current.userId), CurrentLocationSource(app), app.photoVerifier, app.clock, createSavedStateHandle()) }
                             }
                         }
-                        val model: MainViewModel = viewModel(key = "main-${current.userId}", factory = factory)
+                        val model: MainViewModel = viewModel(key = "main-${current.sessionId}", factory = factory)
                         HopInApp(model, pendingOccurrence, { pendingOccurrence = null; intent.removeExtra(GoalReminders.EXTRA_OCCURRENCE_ID) },
                             onSignOut = { scope.launch { runCatching { app.auth.signOut() } } }, onLanguage = changeLanguage)
                     }
