@@ -13,6 +13,17 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import hk.hku.hopin.data.AuthStatus
+import hk.hku.hopin.ui.AuthScreen
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -45,16 +56,26 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val app = application as HopInApplication
         setContent {
-            val factory = remember {
-                viewModelFactory {
-                    initializer { MainViewModel(app.goals, CurrentLocationSource(app), app.photoVerifier, app.clock, createSavedStateHandle()) }
-                }
+            val status by app.auth.status.collectAsStateWithLifecycle()
+            val scope = rememberCoroutineScope()
+            val changeLanguage: (String) -> Unit = { language ->
+                getSharedPreferences("preferences", MODE_PRIVATE).edit().putString("language", language).apply()
+                recreate()
             }
-            val model: MainViewModel = viewModel(factory = factory)
             HopInTheme {
-                HopInApp(model, pendingOccurrence, { pendingOccurrence = null; intent.removeExtra(GoalReminders.EXTRA_OCCURRENCE_ID) }) { language ->
-                    getSharedPreferences("preferences", MODE_PRIVATE).edit().putString("language", language).apply()
-                    recreate()
+                when (val current = status) {
+                    AuthStatus.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    AuthStatus.SignedOut -> AuthScreen(app.auth, changeLanguage)
+                    is AuthStatus.SignedIn -> key(current.userId) {
+                        val factory = remember(current.userId) {
+                            viewModelFactory {
+                                initializer { MainViewModel(app.goalsForUser(current.userId), CurrentLocationSource(app), app.photoVerifier, app.clock, createSavedStateHandle()) }
+                            }
+                        }
+                        val model: MainViewModel = viewModel(key = "main-${current.userId}", factory = factory)
+                        HopInApp(model, pendingOccurrence, { pendingOccurrence = null; intent.removeExtra(GoalReminders.EXTRA_OCCURRENCE_ID) },
+                            onSignOut = { scope.launch { runCatching { app.auth.signOut() } } }, onLanguage = changeLanguage)
+                    }
                 }
             }
         }

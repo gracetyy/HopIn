@@ -16,24 +16,41 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import hk.hku.hopin.R
+import hk.hku.hopin.data.UsernameTakenException
 import hk.hku.hopin.domain.*
 import hk.hku.hopin.ui.components.*
 import hk.hku.hopin.ui.theme.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+private val profileUsernamePattern = Regex("^[a-z][a-z0-9_]{2,19}$")
 
 @Composable
 fun ProfileScreen(snapshot: GoalSnapshot, now: java.time.Instant, onHistory: () -> Unit, onSavedPlaces: () -> Unit,
-    onCategories: () -> Unit, onNotifications: () -> Unit, onLanguage: () -> Unit, onSaveName: (String) -> Unit) {
+    onCategories: () -> Unit, onNotifications: () -> Unit, onLanguage: () -> Unit, username: String,
+    onSaveName: suspend (String) -> Unit,
+    onSignOut: () -> Unit, onDeleteAccount: suspend () -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    var name by remember(snapshot.displayName) { mutableStateOf(snapshot.displayName) }
+    var name by remember(username) { mutableStateOf(username) }
+    var savingName by remember { mutableStateOf(false) }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var confirmDeletion by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteError by remember { mutableStateOf<String?>(null) }
     var localInfo by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val scope = rememberCoroutineScope()
+    val takenMessage = stringResource(R.string.profile_username_taken)
+    val saveErrorMessage = stringResource(R.string.profile_username_save_failed)
+    val deleteErrorMessage = stringResource(R.string.auth_delete_account_failed)
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+      Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeading(stringResource(R.string.app_name), stringResource(R.string.catalog_profile))
         HopCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Surface(shape = CircleShape, color = SoftPurple) { Bunny(Modifier.size(94.dp)) }
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(stringResource(R.string.catalog_my_profile), color = MutedPurple)
-                    TextButton(onClick = { editing = true }) { Text(snapshot.displayName, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.Edit, stringResource(R.string.catalog_edit)) }
+                    TextButton(onClick = { name = username; nameError = null; editing = true }) { Text(username, style = MaterialTheme.typography.titleLarge); Spacer(Modifier.width(8.dp)); Icon(Icons.Rounded.Edit, stringResource(R.string.catalog_edit)) }
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -50,13 +67,62 @@ fun ProfileScreen(snapshot: GoalSnapshot, now: java.time.Instant, onHistory: () 
             ProfileLink(R.string.catalog_language, R.string.catalog_language_detail, Icons.Rounded.Language, onLanguage)
             ProfileLink(R.string.catalog_local, R.string.catalog_local_detail, Icons.Rounded.Storage) { localInfo = true }
         }
+      }
+      OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+          Icon(Icons.Rounded.Logout, null)
+          Spacer(Modifier.width(8.dp))
+          Text(stringResource(R.string.auth_sign_out))
+      }
+      TextButton(onClick = { deleteError = null; confirmDeletion = true }, modifier = Modifier.fillMaxWidth()) {
+          Icon(Icons.Rounded.DeleteForever, null, tint = MaterialTheme.colorScheme.error)
+          Spacer(Modifier.width(8.dp))
+          Text(stringResource(R.string.auth_delete_account), color = MaterialTheme.colorScheme.error)
+      }
     }
-    if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text(stringResource(R.string.catalog_name)) },
-        text = { OutlinedTextField(name, { name = it }, singleLine = true, label = { Text(stringResource(R.string.catalog_name)) }) },
-        confirmButton = { TextButton(onClick = { onSaveName(name.trim()); editing = false }, enabled = name.isNotBlank()) { Text(stringResource(R.string.catalog_save)) } },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(R.string.catalog_cancel)) } })
+    if (editing) AlertDialog(onDismissRequest = { if (!savingName) editing = false }, title = { Text(stringResource(R.string.auth_username)) },
+        text = { Column {
+            OutlinedTextField(name, { name = it.lowercase(); nameError = null }, singleLine = true,
+                label = { Text(stringResource(R.string.auth_username)) },
+                supportingText = { Text(stringResource(R.string.auth_username_hint)) },
+                isError = nameError != null)
+            nameError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        } },
+        confirmButton = { TextButton(onClick = {
+            savingName = true
+            scope.launch {
+                try { onSaveName(name.trim()); editing = false }
+                catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    nameError = if (error is UsernameTakenException) takenMessage else error.message ?: saveErrorMessage
+                } finally { savingName = false }
+            }
+        }, enabled = !savingName && profileUsernamePattern.matches(name.trim()) && name.trim() != username) {
+            Text(stringResource(R.string.catalog_save))
+        } },
+        dismissButton = { TextButton(onClick = { editing = false }, enabled = !savingName) { Text(stringResource(R.string.catalog_cancel)) } })
     if (localInfo) AlertDialog(onDismissRequest = { localInfo = false }, title = { Text(stringResource(R.string.catalog_local)) },
         text = { Text(stringResource(R.string.catalog_local_info)) }, confirmButton = { TextButton(onClick = { localInfo = false }) { Text(stringResource(R.string.catalog_done)) } })
+    if (confirmDeletion) AlertDialog(onDismissRequest = { if (!deleting) confirmDeletion = false },
+        title = { Text(stringResource(R.string.auth_delete_account)) },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.auth_delete_account_confirm, username))
+            deleteError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            if (deleting) LinearProgressIndicator(Modifier.fillMaxWidth())
+        } },
+        confirmButton = { TextButton(onClick = {
+            deleting = true
+            deleteError = null
+            scope.launch {
+                try { onDeleteAccount(); confirmDeletion = false }
+                catch (error: Exception) {
+                    if (error is CancellationException) throw error
+                    deleteError = error.message ?: deleteErrorMessage
+                } finally { deleting = false }
+            }
+        }, enabled = !deleting) { Text(stringResource(R.string.auth_delete_account), color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmDeletion = false }, enabled = !deleting) {
+            Text(stringResource(R.string.catalog_cancel))
+        } })
 }
 
 @Composable private fun ProfileStat(value: Int, label: String, icon: ImageVector, modifier: Modifier, gold: Boolean = false) {

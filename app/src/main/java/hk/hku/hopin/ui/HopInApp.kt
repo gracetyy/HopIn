@@ -36,6 +36,7 @@ import hk.hku.hopin.domain.*
 import hk.hku.hopin.R
 import hk.hku.hopin.ui.components.*
 import hk.hku.hopin.ui.theme.*
+import kotlinx.coroutines.CancellationException
 
 private enum class Destination(val route: String, val label: Int, val icon: ImageVector) {
     HOME("home", R.string.home, Icons.Outlined.Home),
@@ -45,7 +46,8 @@ private enum class Destination(val route: String, val label: Int, val icon: Imag
 }
 
 @Composable
-fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpened: () -> Unit, onLanguage: (String) -> Unit) {
+fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpened: () -> Unit,
+    onSignOut: () -> Unit, onLanguage: (String) -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val checkIn by model.checkIn.collectAsStateWithLifecycle()
     val nav = rememberNavController()
@@ -53,6 +55,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
     val route = entry?.destination?.route
     val context = LocalContext.current
     val app = context.applicationContext as HopInApplication
+    val username by app.auth.username.collectAsStateWithLifecycle()
     val reminders by app.reminders.inbox.collectAsStateWithLifecycle()
     var pickingPlace by remember { mutableStateOf(false) }
     var placeId by remember { mutableStateOf<String?>(null) }
@@ -143,8 +146,15 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                 }
                 composable("pet") { PetScreen(state) }
                 composable("profile") {
+                    LaunchedEffect(Unit) {
+                        try { app.auth.refreshUsername() }
+                        catch (error: CancellationException) { throw error }
+                        catch (_: Exception) { /* Keep the last known username while offline. */ }
+                    }
                     ProfileScreen(state.snapshot, state.now, { nav.navigate("history") }, { nav.navigate("places") },
-                        { nav.navigate("categories") }, { nav.navigate("notifications") }, { workspace = true }, model::setDisplayName)
+                        { nav.navigate("categories") }, { nav.navigate("notifications") }, { workspace = true },
+                        username.orEmpty(), app.auth::updateUsername, onSignOut,
+                        { app.auth.deleteAccount(app::deleteLocalAccountData) })
                 }
                 composable("categories") {
                     CategoriesScreen(state.snapshot, { nav.popBackStack() }, model::saveCategory, model::deleteCategory)
