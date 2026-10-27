@@ -25,6 +25,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "VERIFICATION_URL", configString("verification.url"))
         buildConfigField("String", "VERIFICATION_KEY", configString("verification.key"))
+        buildConfigField("String", "SUPABASE_URL", configString("supabase.url"))
+        buildConfigField("String", "SUPABASE_PUBLISHABLE_KEY", configString("supabase.publishableKey"))
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {
@@ -53,6 +55,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.navigation:navigation-compose:2.9.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.10.2")
     androidTestImplementation(platform("androidx.compose:compose-bom:2025.11.01"))

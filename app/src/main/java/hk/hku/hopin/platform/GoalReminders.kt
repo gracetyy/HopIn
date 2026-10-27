@@ -22,6 +22,7 @@ import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -51,6 +52,12 @@ class GoalReminders(private val context: Context) {
     }
 
     fun refresh() = sync((context.applicationContext as HopInApplication).goals.snapshot.value)
+
+    fun clear() {
+        state.value.forEach { notifications.cancel(it.id.hashCode()) }
+        alarms.cancel(alarmIntent())
+        saveInbox(emptyList())
+    }
 
     /** Updates the single next alarm whenever goals or completion state change. */
     fun sync(snapshot: GoalSnapshot) {
@@ -127,8 +134,11 @@ class GoalReminderReceiver : BroadcastReceiver() {
         val app = context.applicationContext as HopInApplication
         app.applicationScope.launch {
             try {
-                app.goals.refresh(app.clock.instant(), app.clock.instant().atZone(app.clock.zone).toLocalDate())
-                app.reminders.refresh()
+                val status = app.auth.status.first { it !is hk.hku.hopin.data.AuthStatus.Loading }
+                if (status is hk.hku.hopin.data.AuthStatus.SignedIn) {
+                    app.goalsForUser(status.userId).refresh(app.clock.instant(), app.clock.instant().atZone(app.clock.zone).toLocalDate())
+                    app.reminders.refresh()
+                }
             } finally {
                 pending.finish()
             }

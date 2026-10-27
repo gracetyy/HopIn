@@ -13,6 +13,29 @@ Open this folder in Android Studio and run the `app` configuration on an Android
 
 The local workspace starts with sample goals and saves changes on the device. Add a goal, enter a place or use the current location, choose a time and repeat days, then check in during its allowed window. Camera capture is required only when enabled for that goal.
 
+## Supabase login setup
+
+The Android app calls Supabase Auth directly; no GitHub integration is needed. Add these values to the ignored `local.properties` file and rebuild:
+
+```properties
+supabase.url=https://YOUR-PROJECT.supabase.co
+supabase.publishableKey=sb_publishable_YOUR-KEY
+```
+
+In the Supabase dashboard, enable Email authentication and **Confirm email**. Edit the **Confirm signup** email template to show `{{ .Token }}` so users receive a six-digit code. Configure custom SMTP when testing with email addresses outside your Supabase project team.
+
+Run `supabase/setup_auth.sql` in the SQL Editor **after** creating the `public.profiles` table from the login proposal. This trigger reserves the username as the Auth user is created. Existing users need a profile row added manually. The app checks for a profile after verification and login.
+
+Run `supabase/enable_username_edit.sql` in the Supabase SQL Editor to allow signed-in users to change their own username. The database enforces the username format and case-insensitive uniqueness; the profile tab reads this database value and shows an error if a requested username is taken. The app uses the same username for username login. Rebuild and reinstall the Android app after applying the SQL.
+
+For account deletion, run `supabase/enable_account_deletion.sql` in the SQL Editor so deleting an Auth user cascades to `public.profiles`. Deploy `supabase/functions/delete-account/index.ts` as the **delete-account** Edge Function and leave its JWT verification **on**. The function verifies the caller's user token and uses a server-side secret key to delete only that user. No secret key belongs in the Android app. After the server confirms deletion, the app removes that account's local goals and referenced check-in photos, clears reminders, and signs out.
+
+Email login uses Supabase Auth directly. Username login uses the `supabase/functions/username-login` Edge Function to resolve a username privately and then verify its password with Supabase Auth. Deploy it with the Supabase CLI (`supabase functions deploy username-login --no-verify-jwt`) or Dashboard. The function reads `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABASE_SECRET_KEYS`, which Supabase injects automatically. No custom function secret is needed. In the Dashboard, turn off JWT verification in the function's Details tab after deployment; the login request has no user JWT yet. Never place a secret key in the Android app. The public function should have abuse protection before broad release (for example, a server-side rate limit and CAPTCHA). It returns only a session or a generic login failure.
+
+Password recovery uses Supabase Auth's recovery email and an eight-digit code. In **Authentication → Email Templates → Reset Password**, include `{{ .Token }}` so the email contains the code the app asks for. This is separate from the Confirm signup template. The app verifies the recovery code before changing the password and handles Supabase's `same_password` rejection. The login screen also provides the same device-language, English, and Traditional Chinese choices as the signed-in workspace.
+
+After sign-in, goals and check-ins still use local device storage, now in a separate file for each user ID. Existing pre-login data in `goals.json` is left untouched. Cloud synchronization is a later feature.
+
 The workspace menu on Home switches between English, Traditional Chinese and the device language.
 
 ## Structure
