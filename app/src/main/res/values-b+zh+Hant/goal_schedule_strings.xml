@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_goal_schedule">%1$s · %2$s</string>
+    <string name="editor_start_date">開始日期</string>
+    <string name="goal_reminder">提醒我</string>
+    <string name="goal_reminder_timing">提醒時間</string>
+    <string name="goal_minutes_before">提前 %1$d 分鐘</string>
+    <string name="goal_reminder_help">選擇在預定時間前多少分鐘接收提醒。打卡時段維持不變。</string>
+    <string name="checkin_window_help">目標時間為 %1$s。選擇可以提早及延遲多少分鐘打卡。</string>
+    <string name="repeat_daily">每天</string>
+    <string name="repeat_weekly">每週</string>
+    <string name="repeat_monthly">每月</string>
+    <string name="repeat_yearly">每年</string>
+    <string name="repeat_every">每隔</string>
+    <string name="repeat_days">天</string>
+    <string name="repeat_weeks">週</string>
+    <string name="repeat_months">個月</string>
+    <string name="repeat_years">年</string>
+    <string name="repeat_end_date">設定結束日期</string>
+    <string name="repeat_missing_date">在相同日期重複。沒有該日期的月份或年份會略過。</string>
+    <string name="repeat_interval_summary">每隔 %1$d %2$s</string>
+    <string name="future_checkins_edit">變更會套用至未來的打卡。</string>
+    <string name="schedule_custom">自訂分鐘</string>
+    <string name="checkin_opens">開始：%1$s</string>
+    <string name="checkin_closes">結束：%1$s</string>
+    <string name="schedule_exact_time">目標時間</string>
+    <string name="schedule_hours">%1$d 小時</string>
+    <string name="schedule_minutes">%1$d 分鐘</string>
+    <string name="reminder_at_time">預定時間</string>
+    <string name="reminder_day_before">提前 1 天</string>
+    <string name="reminder_before_preset">提前 %1$s</string>
+</resources>

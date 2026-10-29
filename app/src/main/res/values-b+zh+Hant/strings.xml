@@ -166,4 +166,8 @@
     <string name="cloud_import_description">選擇要複製至帳戶的個人目標。分類及已儲存地點亦會一併匯入。匯入紀錄的雲端金幣為零；原有裝置檔案會保留。</string>
     <string name="cloud_import_action">匯入已選目標</string>
     <string name="cloud_keep_device">保留於此裝置</string>
+    <string name="editor_discard_title">捨棄變更？</string>
+    <string name="editor_discard_message">你的變更尚未儲存。</string>
+    <string name="editor_discard">捨棄</string>
+    <string name="editor_keep_editing">繼續編輯</string>
 </resources>

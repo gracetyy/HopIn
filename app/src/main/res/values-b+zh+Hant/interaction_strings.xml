@@ -1,0 +1,12 @@
+<resources>
+    <string name="view_goal">查看目標</string>
+    <string name="notification_time_to_check_in">是時候為「%1$s」打卡</string>
+    <string name="reminder_precision_title">準時提醒</string>
+    <string name="reminder_precision_description">允許鬧鐘和提醒，讓 HopIn 在你選擇的時間通知你，包括手機閒置時。</string>
+    <string name="reminder_precision_allow">允許準時提醒</string>
+    <string name="reminder_precision_enabled">已啟用準時提醒</string>
+    <string name="reminder_precision_later">稍後</string>
+    <string name="take_photo_check_in">拍照並打卡</string>
+    <string name="retry_photo_check_in">重試打卡</string>
+    <string name="photo_check_in_progress">正在打卡…</string>
+</resources>

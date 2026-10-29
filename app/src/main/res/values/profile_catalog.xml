@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="catalog_color">Color</string>
+    <string name="catalog_selected">Selected</string>
+    <string name="profile_edit_photo">Edit profile photo</string>
+    <string name="auth_welcome_detail">Make time for what matters.</string>
+    <string name="auth_show_password">Show password</string>
+    <string name="auth_hide_password">Hide password</string>
+</resources>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_sign_out_confirm">Sign out of your account on this device?</string>
+    <string name="profile_discard_title">Discard changes?</string>
+    <string name="profile_discard_message">Your changes have not been saved.</string>
+    <string name="profile_discard">Discard</string>
+    <string name="profile_keep_editing">Keep editing</string>
+    <string name="profile_rotate_photo">Rotate</string>
+    <string name="profile_reset_crop">Reset</string>
+</resources>

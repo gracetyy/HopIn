@@ -1,5 +1,6 @@
 package hk.hku.hopin.ui
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -51,10 +52,13 @@ fun CalendarPeriod(snapshot: GoalSnapshot, date: LocalDate, today: LocalDate, mo
                     val completed = summaries.sumOf { it.completed }
                     Column(Modifier.weight(1f).padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
                         .background(SoftPurple.copy(alpha = .4f)).clickable { onMonth(month) }.padding(8.dp)) {
-                        Text(month.month.getDisplayName(TextStyle.SHORT, locale), fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(month.month.getDisplayName(TextStyle.SHORT, locale), fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("$completed / $planned", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Plum, maxLines = 1)
+                        }
                         Spacer(Modifier.height(6.dp))
                         LinearProgressIndicator(progress = { if (planned == 0) 0f else completed.toFloat() / planned }, modifier = Modifier.fillMaxWidth(), color = GoodGreen, trackColor = SoftPurple)
-                        Text(stringResource(R.string.calendar_month_totals, completed, planned), fontSize = 11.sp, color = MutedPurple)
                     }
                 }
             }
@@ -73,6 +77,7 @@ fun CalendarPeriod(snapshot: GoalSnapshot, date: LocalDate, today: LocalDate, mo
                     val summary = remember(snapshot, day, today) { snapshot.calendarSummary(day, today) }
                     Column(Modifier.weight(1f).padding(2.dp).clip(RoundedCornerShape(12.dp))
                         .background(if (day == date) Color(0xFFFFF1D3) else Color.Transparent)
+                        .border(if (day == today && day != date) 1.dp else 0.dp, if (day == today) MaterialTheme.colorScheme.primary else Color.Transparent, RoundedCornerShape(12.dp))
                         .clickable { onDate(day) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(day.dayOfMonth.toString(), fontWeight = if (day == date) FontWeight.Bold else FontWeight.Normal,
                             color = if (mode == 1 && day.month != date.month) MutedPurple.copy(alpha = .5f) else Plum, fontSize = 15.sp)
@@ -84,7 +89,6 @@ fun CalendarPeriod(snapshot: GoalSnapshot, date: LocalDate, today: LocalDate, mo
             }
         }
     }
-    Text(stringResource(R.string.calendar_legend), Modifier.padding(8.dp), color = MutedPurple, fontSize = 11.sp)
 }
 
 @Composable

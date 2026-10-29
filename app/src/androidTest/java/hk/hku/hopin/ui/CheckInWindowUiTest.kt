@@ -33,7 +33,7 @@ class CheckInWindowUiTest {
 
     @Test fun capturedPhotoCanSubmitAfterWindowCloses() {
         show(CheckInPhase.READY)
-        compose.onNodeWithText(context.getString(R.string.submit_checkin)).assertIsEnabled()
+        compose.onNodeWithText(context.getString(R.string.retry_photo_check_in)).assertIsEnabled()
         compose.onNodeWithText(context.getString(R.string.issue_closed)).assertDoesNotExist()
     }
 

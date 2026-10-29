@@ -25,6 +25,10 @@ private val Colors = lightColorScheme(
     secondary = MutedPurple, secondaryContainer = SoftPurple,
     background = Lavender, onBackground = Plum,
     surface = Color.White, onSurface = Plum,
+    surfaceDim = Color.White, surfaceBright = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White,
+    surfaceContainer = Color.White, surfaceContainerHigh = Color.White,
+    surfaceContainerHighest = Color.White, surfaceTint = Color.Transparent,
     surfaceVariant = SoftPurple, onSurfaceVariant = MutedPurple,
     outline = Color(0xFFD9CDE9), error = Color(0xFFAB2448),
 )

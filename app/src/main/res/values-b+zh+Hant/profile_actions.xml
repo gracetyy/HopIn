@@ -1,0 +1,9 @@
+<resources>
+    <string name="profile_sign_out_confirm">要在此裝置登出帳戶嗎？</string>
+    <string name="profile_discard_title">捨棄更改？</string>
+    <string name="profile_discard_message">你的更改尚未儲存。</string>
+    <string name="profile_discard">捨棄</string>
+    <string name="profile_keep_editing">繼續編輯</string>
+    <string name="profile_rotate_photo">旋轉</string>
+    <string name="profile_reset_crop">重設</string>
+</resources>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_schedule">時間與打卡時段</string>
+    <string name="editor_schedule_summary">%1$s · 打卡 %2$s – %3$s</string>
+    <string name="window_early">可以提早多久打卡？</string>
+    <string name="window_late">可以延遲多久打卡？</string>
+    <string name="window_opens">開始</string>
+    <string name="window_goal">目標時間</string>
+    <string name="window_closes">結束</string>
+    <string name="window_minutes">分鐘</string>
+    <string name="window_timeline_description">打卡開始時間：%1$s。目標時間：%2$s。打卡結束時間：%3$s。</string>
+    <string name="window_less_minutes">減少 5 分鐘</string>
+    <string name="window_more_minutes">增加 5 分鐘</string>
+</resources>

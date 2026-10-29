@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_goal_schedule">%1$s · %2$s</string>
+    <string name="editor_start_date">Starts on</string>
+    <string name="goal_reminder">Remind me</string>
+    <string name="goal_reminder_timing">Reminder time</string>
+    <string name="goal_minutes_before">%1$d minutes before</string>
+    <string name="goal_reminder_help">Choose how many minutes before the scheduled time to receive a reminder. Your check-in window stays the same.</string>
+    <string name="checkin_window_help">Your goal is scheduled for %1$s. Choose how early and how late you can check in.</string>
+    <string name="repeat_daily">Daily</string>
+    <string name="repeat_weekly">Weekly</string>
+    <string name="repeat_monthly">Monthly</string>
+    <string name="repeat_yearly">Yearly</string>
+    <string name="repeat_every">Repeat every</string>
+    <string name="repeat_days">days</string>
+    <string name="repeat_weeks">weeks</string>
+    <string name="repeat_months">months</string>
+    <string name="repeat_years">years</string>
+    <string name="repeat_end_date">End on a date</string>
+    <string name="repeat_missing_date">Repeats on the same date. Months or years that lack this date are skipped.</string>
+    <string name="repeat_interval_summary">Every %1$d %2$s</string>
+    <string name="future_checkins_edit">Changes apply to future check-ins.</string>
+    <string name="schedule_custom">Custom minutes</string>
+    <string name="checkin_opens">Opens at %1$s</string>
+    <string name="checkin_closes">Closes at %1$s</string>
+    <string name="schedule_exact_time">At goal time</string>
+    <string name="schedule_hours">%1$d h</string>
+    <string name="schedule_minutes">%1$d min</string>
+    <string name="reminder_at_time">At scheduled time</string>
+    <string name="reminder_day_before">1 day before</string>
+    <string name="reminder_before_preset">%1$s before</string>
+</resources>

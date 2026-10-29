@@ -36,6 +36,7 @@ class CloudGoalRepository(
     private val legacyState = MutableStateFlow<GoalSnapshot?>(null)
     val legacy = legacyState.asStateFlow()
     private var checkedLegacy = false
+    private val uploadedPhotos = mutableMapOf<String, String>()
     private fun requireSession() {
         check((auth.status.value as? AuthStatus.SignedIn)?.sessionId == sessionId) { "Account session changed" }
     }
@@ -134,14 +135,21 @@ class CloudGoalRepository(
     }
 
     private suspend fun uploadPhoto(path: String): String = withContext(Dispatchers.IO) {
+        uploadedPhotos[path]?.let { return@withContext it }
         val file = File(path)
         require(file.isFile && file.length() > 0) { "Photo required" }
+        val started = android.os.SystemClock.elapsedRealtime()
+        val bytes = CheckInPhoto.jpeg(path)
+        val encoded = android.os.SystemClock.elapsedRealtime()
         val objectPath = "$userId/${UUID.randomUUID()}.jpg"
         val token = auth.accessTokenFor(userId)
         val request = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/checkin-photos/$objectPath")
             .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY).header("Authorization", "Bearer $token")
-            .post(file.readBytes().toRequestBody("image/jpeg".toMediaType())).build()
+            .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
         client.newCall(request).execute().use { if (!it.isSuccessful) throw java.io.IOException("Photo upload failed (${it.code})") }
+        uploadedPhotos[path] = objectPath
+        auth.cachePhoto(objectPath, bytes)
+        android.util.Log.d("HopInCheckIn", "encodeMs=${encoded - started} uploadMs=${android.os.SystemClock.elapsedRealtime() - encoded} originalBytes=${file.length()} sentBytes=${bytes.size}")
         objectPath
     }
 }

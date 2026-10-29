@@ -67,20 +67,15 @@ fun PageHeading(title: String, subtitle: String? = null, onBack: (() -> Unit)? =
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, stringResource(R.string.back)) }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.headlineLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge)
             if (subtitle != null) Text(subtitle, color = MutedPurple, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
 
-fun GoalCategory.icon(): ImageVector = when (iconKey) {
-    "study" -> Icons.Rounded.MenuBook
-    "fitness" -> Icons.Rounded.FitnessCenter
-    "work" -> Icons.Rounded.WorkOutline
-    "place" -> Icons.Rounded.Place
-    "heart" -> Icons.Rounded.FavoriteBorder
-    else -> Icons.Rounded.StarOutline
-}
+fun GoalCategory.icon(): ImageVector = categoryIcon(iconKey)
+
+fun GoalCategory.tint(): Color = Color(colorHex)
 
 fun GoalCategory.label(): Int = when (id) {
     "STUDY" -> R.string.study
@@ -126,10 +121,10 @@ fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, photoPath: String?
     Surface(onClick = onClick, shape = RoundedCornerShape(17.dp), color = Color.White) {
         Row(Modifier.fillMaxWidth().heightIn(min = 94.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (status == OccurrenceStatus.UPCOMING || status == OccurrenceStatus.AVAILABLE) {
-                MapPreview(occurrence.goal.place, Modifier.width(94.dp).height(70.dp), onOpen = onClick)
-            } else {
-                PhotoImage(photoPath, Modifier.width(94.dp).height(70.dp), occurrence.goal.category.icon())
+            if (photoPath != null) PhotoImage(photoPath, Modifier.width(94.dp).height(70.dp), occurrence.goal.category.icon())
+            else Box(Modifier.width(94.dp).height(70.dp).clip(RoundedCornerShape(12.dp))
+                .background(occurrence.goal.category.tint().copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+                Icon(occurrence.goal.category.icon(), null, Modifier.size(34.dp), tint = occurrence.goal.category.tint())
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(occurrence.goal.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),

@@ -1,7 +1,7 @@
 package hk.hku.hopin.ui.components
 
+import hk.hku.hopin.data.PhotoImages
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -39,8 +39,6 @@ import hk.hku.hopin.R
 import hk.hku.hopin.domain.Place
 import hk.hku.hopin.ui.theme.*
 import java.time.LocalDate
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 @Composable
 fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_name), onWorkspace: (() -> Unit)? = null) {
@@ -67,7 +65,10 @@ fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_nam
         Spacer(Modifier.width(16.dp))
         Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFFFF1E6))
             .clickable(onClickLabel = workspaceLabel, onClick = profileAction).semantics { contentDescription = workspaceLabel },
-            contentAlignment = Alignment.BottomCenter) { Bunny(Modifier.size(43.dp)) }
+            contentAlignment = Alignment.BottomCenter) {
+            if (actions.avatarPath == null) Bunny(Modifier.size(43.dp))
+            else PhotoImage(actions.avatarPath, Modifier.fillMaxSize())
+        }
     }
 }
 
@@ -114,20 +115,12 @@ fun rememberOpenPlace(place: Place): () -> Unit {
 fun PhotoImage(path: String?, modifier: Modifier, categoryIcon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Rounded.PhotoCamera) {
     val width = LocalResources.current.displayMetrics.widthPixels
     val app = LocalContext.current.applicationContext as hk.hku.hopin.HopInApplication
-    val image by produceState<android.graphics.Bitmap?>(null, path) {
-        value = if (path == null) null else withContext(Dispatchers.IO) {
-            try {
-            val bytes = if (path.startsWith("cloud:")) app.auth.readPhoto(path.removePrefix("cloud:")) else null
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            if (bytes == null) BitmapFactory.decodeFile(path, bounds) else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            var sample = 1
-            while (bounds.outWidth / (sample * 2) >= width) sample *= 2
-            val options = BitmapFactory.Options().apply { inSampleSize = sample }
-            if (bytes == null) BitmapFactory.decodeFile(path, options) else BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                null
-            }
+    val image by produceState<android.graphics.Bitmap?>(PhotoImages.cached(path, width), path) {
+        value = if (path == null) null else try {
+            PhotoImages.load(path, width, app.auth)
+        } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
+            null
         }
     }
     Box(modifier.clip(RoundedCornerShape(14.dp)).background(SoftPurple), contentAlignment = Alignment.Center) {

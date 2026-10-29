@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="editor_schedule">Time &amp; check-in window</string>
+    <string name="editor_schedule_summary">%1$s · Check in %2$s – %3$s</string>
+    <string name="window_early">How early can you check in?</string>
+    <string name="window_late">How late can you check in?</string>
+    <string name="window_opens">Opens</string>
+    <string name="window_goal">Goal time</string>
+    <string name="window_closes">Closes</string>
+    <string name="window_minutes">min</string>
+    <string name="window_timeline_description">Check-in opens %1$s. Goal time %2$s. Check-in closes %3$s.</string>
+    <string name="window_less_minutes">5 minutes less</string>
+    <string name="window_more_minutes">5 minutes more</string>
+</resources>

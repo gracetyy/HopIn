@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="category_search_icons">搜尋圖示</string>
+    <string name="category_icons_empty">試試其他圖示名稱。</string>
+    <string name="profile_view_photo">查看個人相片</string>
+    <string name="profile_photo">個人相片</string>
+    <string name="profile_delete_photo">刪除個人相片</string>
+    <string name="profile_crop_photo">裁剪個人相片</string>
+    <string name="profile_crop_hint">拖曳圓框選取相片範圍，雙指縮放或拖曳邊緣調整大小。</string>
+    <string name="profile_use_photo">使用相片</string>
+    <string name="profile_photo_save_failed">未能儲存相片，請重試。</string>
+    <string name="profile_photo_crop_failed">未能裁剪此相片，請重新選取。</string>
+    <string name="profile_photo_saving">正在儲存相片…</string>
+</resources>

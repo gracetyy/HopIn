@@ -15,8 +15,8 @@
     <string name="catalog_notifications_detail">Set reminders and alerts</string>
     <string name="catalog_language">Language</string>
     <string name="catalog_language_detail">Choose your app language</string>
-    <string name="catalog_account">Account data</string>
-    <string name="catalog_account_detail">About your saved data</string>
+    <string name="catalog_account">Account management</string>
+    <string name="catalog_account_detail">Account, sign-in and saved data</string>
     <string name="catalog_account_info">Your goals, check-ins, categories, saved places and coins are saved to your account and available when you sign in on another device. Reminders are scheduled on this device.</string>
     <string name="catalog_name">Name</string>
     <string name="catalog_save">Save</string>

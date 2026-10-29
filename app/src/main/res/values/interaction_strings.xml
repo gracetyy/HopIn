@@ -1,0 +1,12 @@
+<resources>
+    <string name="view_goal">View goal</string>
+    <string name="notification_time_to_check_in">Time to check in for %1$s</string>
+    <string name="reminder_precision_title">On-time reminders</string>
+    <string name="reminder_precision_description">Allow alarms and reminders so HopIn can notify you at your chosen time, including while your phone is idle.</string>
+    <string name="reminder_precision_allow">Allow on-time reminders</string>
+    <string name="reminder_precision_enabled">On-time reminders are enabled</string>
+    <string name="reminder_precision_later">Later</string>
+    <string name="take_photo_check_in">Take photo to check in</string>
+    <string name="retry_photo_check_in">Retry check-in</string>
+    <string name="photo_check_in_progress">Checking in…</string>
+</resources>

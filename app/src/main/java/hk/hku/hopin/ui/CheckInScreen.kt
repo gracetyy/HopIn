@@ -36,9 +36,11 @@ import kotlin.math.roundToInt
 fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInState,
     onBack: () -> Unit, onEdit: (Goal) -> Unit, onHistory: () -> Unit,
     onLocate: () -> Unit, onPhoto: (String) -> Unit, onSubmit: () -> Unit,
-    onCancel: () -> Unit, onError: (AppError) -> Unit) {
+    onCancel: () -> Unit, onError: (AppError) -> Unit, startOnOpen: Boolean = false, onPhotoStarted: () -> Unit = {}) {
     val context = LocalContext.current
     var pendingUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var captureRequested by rememberSaveable { mutableStateOf(false) }
+    var photoBaseline by remember { mutableStateOf<CheckInEvidence?>(null) }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         val uri = pendingUri?.let(Uri::parse)
         pendingUri = null
@@ -47,7 +49,7 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
             if (File(path).length() > 0) onPhoto(path) else onError(AppError.CAMERA)
         } else {
             uri?.let { File(PhotoFiles.localPath(context, it)).delete() }
-            onError(AppError.CAMERA)
+            onCancel()
         }
     }
     if (occurrence == null) {
@@ -61,7 +63,7 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
     val status = occurrence.status(state.now, completion != null)
     val success = checkIn.phase == CheckInPhase.SUCCESS || completion != null
     val evidence = completion?.evidence ?: checkIn.evidence
-    val busy = checkIn.phase in setOf(CheckInPhase.LOCATING, CheckInPhase.VERIFYING, CheckInPhase.SAVING)
+    val busy = checkIn.phase in setOf(CheckInPhase.LOCATING, CheckInPhase.CAPTURING, CheckInPhase.VERIFYING, CheckInPhase.SAVING)
     val eligibility = evidence?.let { CheckInPolicy.evaluate(occurrence, it) }
     val basicIssues = eligibility?.issues?.filter { it !in setOf(CheckInIssue.PHOTO_REQUIRED, CheckInIssue.AI_PENDING,
         CheckInIssue.AI_REJECTED, CheckInIssue.AI_UNAVAILABLE) }.orEmpty()
@@ -69,6 +71,30 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
     val capturedPhotoReady = occurrence.goal.requirePhoto && evidence?.photoPath != null && basicIssues.isEmpty()
     val closed = status == OccurrenceStatus.MISSED && !capturedPhotoReady
     val hasProblem = !success && (checkIn.error != null || resultIssues.isNotEmpty() || closed)
+    val takePhoto = {
+        photoBaseline = checkIn.evidence
+        captureRequested = true
+        onLocate()
+    }
+    var started by rememberSaveable(occurrence.id) { mutableStateOf(false) }
+    LaunchedEffect(startOnOpen, occurrence.id) {
+        if (startOnOpen && !started && !success && status == OccurrenceStatus.AVAILABLE) {
+            started = true
+            if (occurrence.goal.requirePhoto) takePhoto() else onLocate()
+        }
+    }
+    LaunchedEffect(captureRequested, checkIn.phase, checkIn.evidence, checkIn.error) {
+        if (captureRequested && checkIn.error != null) captureRequested = false
+        if (captureRequested && checkIn.phase == CheckInPhase.READY && checkIn.evidence?.location != null && checkIn.evidence != photoBaseline) {
+            captureRequested = false
+            if (status == OccurrenceStatus.AVAILABLE && basicIssues.isEmpty()) try {
+                val uri = PhotoFiles.create(context)
+                pendingUri = uri.toString()
+                onPhotoStarted()
+                camera.launch(uri)
+            } catch (_: Exception) { onError(AppError.CAMERA) }
+        }
+    }
     val openMap = rememberOpenPlace(occurrence.goal.place)
     var actionsOpen by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 24.dp, bottom = 24.dp),
@@ -91,12 +117,24 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                     Box {
                         IconButton(onClick = { actionsOpen = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.checkin_visual_actions)) }
                         DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.edit_goal)) }, onClick = { actionsOpen = false; onEdit(state.snapshot.goals.firstOrNull { it.id == occurrence.goal.id } ?: occurrence.goal) })
+                            if (status == OccurrenceStatus.UPCOMING || status == OccurrenceStatus.AVAILABLE)
+                                DropdownMenuItem(text = { Text(stringResource(R.string.edit_goal)) }, onClick = { actionsOpen = false; onEdit(state.snapshot.goals.firstOrNull { it.id == occurrence.goal.id } ?: occurrence.goal) })
                             DropdownMenuItem(text = { Text(stringResource(R.string.open_map)) }, onClick = { actionsOpen = false; openMap() })
                         }
                     }
                 }
-                if (success || status == OccurrenceStatus.MISSED || evidence?.photoPath != null) {
+                if (!success && !closed && occurrence.goal.requirePhoto) {
+                    Surface(onClick = takePhoto, enabled = !busy && status == OccurrenceStatus.AVAILABLE,
+                        shape = RoundedCornerShape(16.dp), color = Golden.copy(alpha = .16f), modifier = Modifier.fillMaxWidth()) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (evidence?.photoPath != null) PhotoImage(evidence.photoPath, Modifier.fillMaxWidth().height(116.dp), Icons.Rounded.PhotoCamera)
+                            else Icon(Icons.Rounded.PhotoCamera, null, Modifier.padding(14.dp).size(48.dp), tint = MutedPurple)
+                            Text(stringResource(if (evidence?.photoPath == null) R.string.take_photo_check_in else R.string.retake_photo),
+                                fontWeight = FontWeight.Bold, color = Plum)
+                        }
+                    }
+                } else if (success || status == OccurrenceStatus.MISSED || evidence?.photoPath != null) {
                     PhotoImage(evidence?.photoPath, Modifier.fillMaxWidth().height(116.dp), occurrence.goal.category.icon())
                 } else {
                     MapPreview(occurrence.goal.place, Modifier.fillMaxWidth().height(148.dp), onLocate = { if (!busy && status == OccurrenceStatus.AVAILABLE) onLocate() }, deviceLocation = evidence?.location)
@@ -145,6 +183,7 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                         CircularProgressIndicator(Modifier.size(24.dp), color = MutedPurple, strokeWidth = 2.dp)
                         Text(stringResource(when (checkIn.phase) {
                             CheckInPhase.LOCATING -> R.string.checking_location
+                            CheckInPhase.CAPTURING -> R.string.take_photo
                             CheckInPhase.VERIFYING -> R.string.verifying_photo
                             else -> R.string.saving
                         }), Modifier.weight(1f))
@@ -153,23 +192,12 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                 } else if (closed) {
                     CheckInAction(stringResource(R.string.view_history), Icons.Rounded.History, onClick = onHistory)
                 } else {
-                    if (status != OccurrenceStatus.MISSED) CheckInAction(stringResource(if (evidence == null) R.string.checkin_action else R.string.retry),
-                        Icons.Rounded.Refresh, enabled = status == OccurrenceStatus.AVAILABLE, onClick = onLocate)
-                    if (occurrence.goal.requirePhoto && evidence != null && basicIssues.isEmpty()) {
-                        CheckInAction(stringResource(if (evidence.photoPath == null) R.string.take_photo else R.string.retake_photo), Icons.Rounded.PhotoCamera,
-                            enabled = status == OccurrenceStatus.AVAILABLE, onClick = {
-                                try {
-                                    val uri = PhotoFiles.create(context)
-                                    pendingUri = uri.toString()
-                                    camera.launch(uri)
-                                } catch (_: Exception) { onError(AppError.CAMERA) }
-                            })
-                    }
-                    if (evidence != null && basicIssues.isEmpty()) {
-                        CheckInAction(stringResource(R.string.submit_checkin), Icons.Rounded.Check,
-                            enabled = basicIssues.isEmpty() && (!occurrence.goal.requirePhoto || evidence.photoPath != null) &&
-                                (status == OccurrenceStatus.AVAILABLE || evidence.photoPath != null), onClick = onSubmit)
-                    }
+                    if (occurrence.goal.requirePhoto) {
+                        if (evidence?.photoPath != null && basicIssues.isEmpty()) CheckInAction(stringResource(R.string.retry_photo_check_in),
+                            Icons.Rounded.Refresh, enabled = status == OccurrenceStatus.AVAILABLE || capturedPhotoReady, onClick = onSubmit)
+                    } else CheckInAction(stringResource(if (evidence == null) R.string.checkin_action else R.string.retry),
+                        Icons.Rounded.Check, enabled = status == OccurrenceStatus.AVAILABLE,
+                        onClick = if (evidence != null && basicIssues.isEmpty()) onSubmit else onLocate)
                 }
                 OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp), shape = RoundedCornerShape(14.dp), border = BorderStroke(1.dp, SoftPurple)) {
                     Icon(Icons.Rounded.ArrowBack, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp))

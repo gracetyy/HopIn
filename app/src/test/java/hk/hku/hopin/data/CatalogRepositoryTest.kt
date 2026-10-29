@@ -16,6 +16,28 @@ class CatalogRepositoryTest {
     }
     private fun repository(store: Store) = LocalGoalRepository(store) { GoalSnapshot() }
 
+    @Test fun goalAndNewCategoryPersistTogether() = runTest {
+        val store = Store()
+        val repo = repository(store)
+        val category = GoalCategory("reading", "Reading", "study", 0xFF426C9D)
+        repo.save(goal.copy(category = category), now)
+        assertTrue(category in repo.snapshot.value.categories)
+        assertEquals(category, repo.snapshot.value.goals.single().category)
+        val restored = repository(store)
+        restored.refresh(now, LocalDate.parse("2026-01-02"))
+        assertTrue(category in restored.snapshot.value.categories)
+        assertEquals(category, restored.snapshot.value.goals.single().category)
+    }
+
+    @Test fun failedGoalSaveLeavesCategoryDraftUncommitted() = runTest {
+        val store = Store(fail = true)
+        val repo = repository(store)
+        val category = GoalCategory("reading", "Reading")
+        assertTrue(runCatching { repo.save(goal.copy(category = category), now) }.isFailure)
+        assertFalse(category in repo.snapshot.value.categories)
+        assertTrue(repo.snapshot.value.goals.isEmpty())
+    }
+
     @Test fun catalogsAndNameSurviveRepositoryReload() = runTest {
         val store = Store()
         val repo = repository(store)

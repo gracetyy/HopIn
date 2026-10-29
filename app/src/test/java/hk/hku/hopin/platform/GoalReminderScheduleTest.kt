@@ -23,7 +23,7 @@ class GoalReminderScheduleTest {
     }
 
     @Test fun deliveredOccurrenceAdvancesWeeklySchedule() {
-        val goal = goal().copy(weekdays = setOf(DayOfWeek.SATURDAY))
+        val goal = goal().copy(weekdays = setOf(DayOfWeek.SATURDAY), recurrence = Recurrence.WEEKLY)
         val candidates = reminderCandidates(GoalSnapshot(goals = listOf(goal)), now, setOf("goal:2026-10-24"))
         assertEquals(LocalDate.of(2026, 10, 31), candidates.first().date)
     }
@@ -55,11 +55,11 @@ class GoalReminderScheduleTest {
         assertEquals(moved.occurrence(moved.startDate), reminderCandidates(snapshot, now, inbox.map { it.occurrenceId }.toSet()).single())
     }
 
-    @Test fun shorteningOpeningWindowRearmsReminderForLater() {
-        val target = goal().copy(minutesBefore = 0)
+    @Test fun changingReminderTimingRearmsReminderForLater() {
+        val target = goal().copy(reminderMinutesBefore = 0)
         val snapshot = GoalSnapshot(goals = listOf(target), occurrences = listOf(target.occurrence(target.startDate)))
         assertTrue(reconcileReminders(snapshot, listOf(reminder()), now).isEmpty())
-        assertEquals(now.plusSeconds(30 * 60), reminderCandidates(snapshot, now, emptySet()).single().opensAt)
+        assertEquals(now.plusSeconds(30 * 60), reminderCandidates(snapshot, now, emptySet()).single().remindsAt())
     }
 
     @Test fun actualHistoricalAndCompletedOccurrencesKeepTheirInboxLinks() {
@@ -69,6 +69,23 @@ class GoalReminderScheduleTest {
         assertEquals(listOf(reminder()), reconcileReminders(snapshot, listOf(reminder()), occurrence.closesAt))
         val completed = snapshot.copy(completions = listOf(Completion(occurrence, CheckInEvidence(now, null))))
         assertEquals(listOf(reminder().copy(read = true)), reconcileReminders(completed, listOf(reminder()), now))
+    }
+
+    @Test fun goalReminderCanBeDisabled() {
+        val goal = goal().copy(reminderEnabled = false)
+        assertTrue(reminderCandidates(GoalSnapshot(goals = listOf(goal)), now, emptySet()).isEmpty())
+    }
+
+    @Test fun reminderTimeIsIndependentOfCheckInWindow() {
+        val goal = goal().copy(minutesBefore = 5, reminderMinutesBefore = 60)
+        val occurrence = reminderCandidates(GoalSnapshot(goals = listOf(goal)), now, emptySet()).single()
+        assertEquals(Instant.parse("2026-10-24T11:30:00Z"), occurrence.remindsAt())
+        assertEquals(Instant.parse("2026-10-24T12:25:00Z"), occurrence.opensAt)
+    }
+
+    @Test fun monthlyReminderArmsNextOccurrenceBeyondAWeek() {
+        val goal = goal(LocalDate.of(2026, 10, 1)).copy(recurrence = Recurrence.MONTHLY)
+        assertEquals(LocalDate.of(2026, 11, 1), reminderCandidates(GoalSnapshot(goals = listOf(goal)), now, emptySet()).first().date)
     }
 
 }

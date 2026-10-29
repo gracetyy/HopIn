@@ -169,4 +169,8 @@
     <string name="cloud_import_description">Select your own goals to copy to your account. Categories and saved places are included. Imported history is kept with zero cloud coins; your original device file is retained.</string>
     <string name="cloud_import_action">Import selected</string>
     <string name="cloud_keep_device">Keep on this device</string>
+    <string name="editor_discard_title">Discard changes?</string>
+    <string name="editor_discard_message">Your changes have not been saved.</string>
+    <string name="editor_discard">Discard</string>
+    <string name="editor_keep_editing">Keep editing</string>
 </resources>

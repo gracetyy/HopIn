@@ -34,6 +34,8 @@ class UsernameTakenException : Exception()
 class SamePasswordException : Exception()
 
 class AuthRepository(context: Context, private val client: OkHttpClient = OkHttpClient()) {
+    private val appContext = context.applicationContext
+    private val photoCache = java.io.File(context.cacheDir, "account-photos")
     private val url = BuildConfig.SUPABASE_URL.trimEnd('/')
     private val key = BuildConfig.SUPABASE_PUBLISHABLE_KEY
     private val store = EncryptedSessionStore(context)
@@ -41,6 +43,8 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
     val status = mutableStatus.asStateFlow()
     private val mutableUsername = MutableStateFlow<String?>(null)
     val username = mutableUsername.asStateFlow()
+    private val mutableAvatar = MutableStateFlow<String?>(null)
+    val avatar = mutableAvatar.asStateFlow()
     private var session: JSONObject? = null
     private var recoveryToken: String? = null
     private val refreshMutex = kotlinx.coroutines.sync.Mutex()
@@ -176,10 +180,93 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
     suspend fun refreshUsername() {
         val userId = (mutableStatus.value as? AuthStatus.SignedIn)?.userId ?: return
         mutableUsername.value = profileUsername(userId, freshAccessToken())
+        val user = get("/auth/v1/user", accessTokenFor(userId))
+        requireAccount(userId)
+        mutableAvatar.value = avatarReference(user)
+    }
+
+    suspend fun updateAvatar(uri: String) = withContext(Dispatchers.IO) {
+        val userId = (status.value as? AuthStatus.SignedIn)?.userId ?: throw AuthException("Sign in to edit your avatar.")
+        val started = android.os.SystemClock.elapsedRealtime()
+        val source = android.net.Uri.parse(uri)
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        appContext.contentResolver.openInputStream(source)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) }
+        require(bounds.outWidth > 0 && bounds.outHeight > 0) { "Choose an image." }
+        var sample = 1
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 256) sample *= 2
+        val bitmap = appContext.contentResolver.openInputStream(source)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        } ?: throw AuthException("Could not open this image.")
+        val side = minOf(bitmap.width, bitmap.height)
+        val square = android.graphics.Bitmap.createBitmap(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side)
+        val resized = android.graphics.Bitmap.createScaledBitmap(square, 256, 256, true)
+        val bytes = try {
+            java.io.ByteArrayOutputStream().use { output -> resized.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, output); output.toByteArray() }
+        } finally {
+            if (resized !== square) resized.recycle()
+            if (square !== bitmap) square.recycle()
+            bitmap.recycle()
+        }
+        val encodedAt = android.os.SystemClock.elapsedRealtime()
+        val path = "$userId/${java.util.UUID.randomUUID()}.jpg"
+        val token = accessTokenFor(userId)
+        val upload = Request.Builder().url("$url/storage/v1/object/avatars/$path")
+            .header("apikey", key).header("Authorization", "Bearer $token")
+            .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
+        client.newCall(upload).execute().use { if (!it.isSuccessful) throw AuthException("Could not upload your photo. Please try again.") }
+        val uploadedAt = android.os.SystemClock.elapsedRealtime()
+        val user = call("/auth/v1/user", "PUT", JSONObject().put("data", JSONObject().put("avatar_bucket", "avatars").put("avatar_path", path)).toString(), token)
+        requireAccount(userId)
+        session?.put("user", user)?.let { store.write(it) }
+        val cached = java.io.File(appContext.cacheDir, "account-avatars/$path")
+        cached.parentFile?.mkdirs()
+        cached.writeBytes(bytes)
+        mutableAvatar.value = "avatar:$path"
+        android.util.Log.d("HopInAvatar", "encodeMs=${encodedAt - started} uploadMs=${uploadedAt - encodedAt} metadataMs=${android.os.SystemClock.elapsedRealtime() - uploadedAt} bytes=${bytes.size}")
+    }
+
+    suspend fun deleteAvatar() = withContext(Dispatchers.IO) {
+        val userId = (status.value as? AuthStatus.SignedIn)?.userId ?: throw AuthException("Sign in to edit your avatar.")
+        val previous = mutableAvatar.value
+        val token = accessTokenFor(userId)
+        if (previous?.startsWith("avatar:") == true) {
+            val path = previous.removePrefix("avatar:")
+            require(path.startsWith("$userId/"))
+            call("/storage/v1/object/avatars", "DELETE", JSONObject().put("prefixes", org.json.JSONArray().put(path)).toString(), token)
+        }
+        val user = call("/auth/v1/user", "PUT", JSONObject().put("data", JSONObject().put("avatar_bucket", JSONObject.NULL).put("avatar_path", JSONObject.NULL)).toString(), token)
+        requireAccount(userId)
+        session?.put("user", user)?.let { store.write(it) }
+        mutableAvatar.value = null
+        previous?.takeIf { it.startsWith("avatar:$userId/") }?.let { java.io.File(appContext.cacheDir, "account-avatars/${it.removePrefix("avatar:")}").delete() }
+    }
+
+    suspend fun readAvatar(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val owner = path.substringBefore('/')
+        requireAccount(owner)
+        require(path.matches(Regex("[a-f0-9-]+/[a-f0-9-]+\\.jpg")))
+        val cached = java.io.File(appContext.cacheDir, "account-avatars/$path")
+        if (cached.isFile) return@withContext cached.readBytes().also { requireAccount(owner) }
+        val request = Request.Builder().url("$url/storage/v1/object/authenticated/avatars/$path")
+            .header("apikey", key).header("Authorization", "Bearer ${accessTokenFor(owner)}").build()
+        client.newCall(request).execute().use {
+            if (!it.isSuccessful) throw java.io.IOException("Avatar retrieval failed (${it.code})")
+            val bytes = it.body?.bytes() ?: throw java.io.IOException("Avatar unavailable")
+            requireAccount(owner)
+            cached.parentFile?.mkdirs()
+            cached.writeBytes(bytes)
+            bytes
+        }
     }
 
     fun requireAccount(userId: String) {
         check((status.value as? AuthStatus.SignedIn)?.userId == userId) { "Account session changed" }
+    }
+
+    internal fun cachePhoto(path: String, bytes: ByteArray) {
+        requireAccount(path.substringBefore('/'))
+        require(path.matches(Regex("[a-f0-9-]+/[a-f0-9-]+\\.jpg")))
+        java.io.File(photoCache, path).apply { parentFile?.mkdirs(); writeBytes(bytes) }
     }
 
     suspend fun accessTokenFor(userId: String): String {
@@ -191,14 +278,19 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
 
     suspend fun readPhoto(path: String): ByteArray = withContext(Dispatchers.IO) {
         val owner = path.substringBefore('/')
-        val token = accessTokenFor(owner)
+        requireAccount(owner)
         require(path.matches(Regex("[a-f0-9-]+/[a-f0-9-]+\\.jpg")))
+        val cached = java.io.File(photoCache, path)
+        if (cached.isFile) return@withContext cached.readBytes().also { requireAccount(owner) }
+        val token = accessTokenFor(owner)
         val request = Request.Builder().url("$url/storage/v1/object/authenticated/checkin-photos/$path")
             .header("apikey", key).header("Authorization", "Bearer $token").build()
         client.newCall(request).execute().use {
             if (!it.isSuccessful) throw java.io.IOException("Photo retrieval failed (${it.code})")
             val bytes = it.body?.bytes() ?: throw java.io.IOException("Photo unavailable")
             requireAccount(owner)
+            cached.parentFile?.mkdirs()
+            cached.writeBytes(bytes)
             bytes
         }
     }
@@ -233,6 +325,7 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
             recoveryToken = null
             store.clear()
             mutableUsername.value = null
+            mutableAvatar.value = null
             mutableStatus.value = AuthStatus.SignedOut
         }
     }
@@ -245,11 +338,14 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
         if (!response.optBoolean("deleted")) throw AuthException("Could not confirm account deletion. Please try again.")
         try {
             onDeleted(userId)
+            withContext(Dispatchers.IO) { java.io.File(photoCache, userId).deleteRecursively() }
+            withContext(Dispatchers.IO) { java.io.File(appContext.cacheDir, "account-avatars/$userId").deleteRecursively() }
         } finally {
             session = null
             recoveryToken = null
             store.clear()
             mutableUsername.value = null
+            mutableAvatar.value = null
             mutableStatus.value = AuthStatus.SignedOut
         }
     }
@@ -277,11 +373,18 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
         if (session !== value) throw AuthException("Account session changed")
         recoveryToken = null
         mutableUsername.value = currentUsername
+        mutableAvatar.value = value.optJSONObject("user")?.let(::avatarReference)
         if (!refreshing) mutableStatus.value = AuthStatus.SignedIn(userId)
     }
 
     private fun requireConfigured() {
         if (!configured) throw AuthException("Supabase is not configured in local.properties.")
+    }
+
+    private fun avatarReference(user: JSONObject): String? {
+        val metadata = user.optJSONObject("user_metadata") ?: return null
+        val path = metadata.optString("avatar_path").takeIf { it.isNotBlank() && it != "null" } ?: return null
+        return (if (metadata.optString("avatar_bucket") == "avatars") "avatar:" else "cloud:") + path
     }
 
     private suspend fun request(path: String, body: JSONObject, token: String? = null): JSONObject =

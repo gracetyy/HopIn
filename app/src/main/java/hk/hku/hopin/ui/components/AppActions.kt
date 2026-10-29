@@ -8,5 +8,6 @@ data class AppActions(
     val onNotifications: () -> Unit = {},
     val onMap: (Place, Boolean) -> Unit = { _, _ -> },
     val hasUnread: Boolean = false,
+    val avatarPath: String? = null,
 )
 val LocalAppActions = staticCompositionLocalOf { AppActions() }

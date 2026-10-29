@@ -58,7 +58,12 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
     val context = LocalContext.current
     val app = context.applicationContext as HopInApplication
     val username by app.auth.username.collectAsStateWithLifecycle()
+    val avatar by app.auth.avatar.collectAsStateWithLifecycle()
     val reminders by app.reminders.inbox.collectAsStateWithLifecycle()
+    var exactReminderPrompt by remember { mutableStateOf(false) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && !app.reminders.exactAlarmsAllowed()) exactReminderPrompt = true
+    }
     var reviewingLegacy by remember { mutableStateOf(false) }
     var legacySelection by remember { mutableStateOf(setOf<String>()) }
     if (reviewingLegacy && state.legacy != null) {
@@ -80,6 +85,8 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             confirmButton = { TextButton(onClick = { model.importLegacy(legacySelection); reviewingLegacy = false }) { Text(stringResource(R.string.cloud_import_action)) } },
             dismissButton = { TextButton(onClick = { model.keepLegacyOnDevice(); reviewingLegacy = false }) { Text(stringResource(R.string.cloud_keep_device)) } })
     }
+    var historyResult by remember { mutableStateOf<Occurrence?>(null) }
+    var dismissPlacePicker by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pickingPlace by remember { mutableStateOf(false) }
     var placeId by remember { mutableStateOf<String?>(null) }
     var initialPlace by remember { mutableStateOf<Place?>(null) }
@@ -99,10 +106,18 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             permission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { model.refresh() }
-    val openOccurrence: (String) -> Unit = { id ->
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { app.reminders.reschedule(); model.refresh() }
+    LaunchedEffect(state.hasLoaded, state.snapshot.goals.any { it.reminderEnabled && !it.paused }) {
+        val preferences = context.getSharedPreferences("preferences", android.content.Context.MODE_PRIVATE)
+        if (state.hasLoaded && state.snapshot.goals.any { it.reminderEnabled && !it.paused } && !app.reminders.exactAlarmsAllowed() &&
+            !preferences.getBoolean("exact_reminder_prompt_seen", false)) {
+            preferences.edit().putBoolean("exact_reminder_prompt_seen", true).apply()
+            exactReminderPrompt = true
+        }
+    }
+    fun openOccurrence(id: String, start: Boolean = false) {
         model.openOccurrence(id) {
-            nav.navigate("checkin/${Uri.encode(id)}") { launchSingleTop = true }
+            nav.navigate("checkin/${Uri.encode(id)}?start=$start") { launchSingleTop = true }
         }
     }
     LaunchedEffect(pendingOccurrence, state.loading, state.hasLoaded) {
@@ -123,7 +138,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
     val actions = AppActions(onProfile = { navigateTopLevel("profile") },
         onNotifications = { nav.navigate("notifications") { launchSingleTop = true } },
         onMap = { place, locate -> nav.navigate("map/${Uri.encode(place.name)}/${place.latitude}/${place.longitude}/${place.radiusMeters}/$locate") },
-        hasUnread = reminders.any { !it.read })
+        hasUnread = reminders.any { !it.read }, avatarPath = avatar)
     CompositionLocalProvider(LocalAppActions provides actions) {
 
     Scaffold(containerColor = Lavender, contentWindowInsets = WindowInsets.safeDrawing,
@@ -162,7 +177,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             } else if (state.hasLoaded) NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
                 composable("home") {
                     HomeScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor") }, actions.onProfile,
-                        onPet = { navigateTopLevel("pet") }, onGoals = { navigateTopLevel("goals") })
+                        onPet = { navigateTopLevel("pet") }, onGoals = { navigateTopLevel("goals") }, onStartCheckIn = { openOccurrence(it.id, start = true) })
                 }
                 composable("goals") {
                     GoalsScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor?goalId=${it.id}") },
@@ -178,13 +193,14 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                     ProfileScreen(state.snapshot, state.now, { nav.navigate("history") }, { nav.navigate("places") },
                         { nav.navigate("categories") }, { nav.navigate("notifications") }, { workspace = true },
                         username.orEmpty(), app.auth::updateUsername, onSignOut,
-                        { app.auth.deleteAccount(app::deleteLocalAccountData) })
+                        { app.auth.deleteAccount(app::deleteLocalAccountData) }, avatarPath = avatar, onSaveAvatar = app.auth::updateAvatar,
+                        onDeleteAvatar = app.auth::deleteAvatar)
                 }
                 composable("categories") {
                     CategoriesScreen(state.snapshot, { nav.popBackStack() }, model::saveCategory, model::deleteCategory)
                 }
                 composable("places") {
-                    SavedPlacesScreen(state.snapshot, { nav.popBackStack() }, { model.savePlace(it) }, model::deletePlace,
+                    SavedPlacesScreen(state.snapshot, { nav.popBackStack() }, model::deletePlace,
                         { id, place -> placeId = id; initialPlace = place; pickingPlace = true })
                 }
                 composable("notifications") {
@@ -201,45 +217,58 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                     LocationMapScreen(place, args.getString("locate").toBoolean(), { nav.popBackStack() }, requestLocation, model::currentLocation)
                 }
                 composable("history") {
-                    Column { PageHeading(stringResource(R.string.history), onBack = { nav.popBackStack() })
-                        HistoryScreen(state) { openOccurrence(it.id) }
-                    }
+                    HistoryScreen(state, onBack = { nav.popBackStack() }) { historyResult = it }
                 }
                 composable("editor?goalId={goalId}", arguments = listOf(navArgument("goalId") { type = NavType.StringType; defaultValue = "" })) { backStack ->
                     val goal = state.snapshot.goals.firstOrNull { it.id == backStack.arguments?.getString("goalId") }
-                    GoalEditorScreen(goal, state, { nav.popBackStack() }, { model.save(it) { nav.popBackStack() } },
-                        model::pause, requestLocation, model::currentLocation, { model.savePlace(SavedPlace(place = it)) }, { nav.navigate("categories") })
+                    GoalEditorScreen(goal, state, { nav.popBackStack() }, { edited -> model.save(edited) {
+                        nav.popBackStack()
+                        if (edited.reminderEnabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else if (edited.reminderEnabled && !app.reminders.exactAlarmsAllowed()) exactReminderPrompt = true
+                    } },
+                        model::pause, requestLocation, model::currentLocation, { model.savePlace(SavedPlace(place = it)) })
                 }
-                composable("checkin/{id}", arguments = listOf(navArgument("id") { type = NavType.StringType })) { backStack ->
+                composable("checkin/{id}?start={start}", arguments = listOf(navArgument("id") { type = NavType.StringType },
+                    navArgument("start") { type = NavType.BoolType; defaultValue = false })) { backStack ->
                     val id = backStack.arguments?.getString("id").orEmpty()
                     LaunchedEffect(id) { model.selectCheckIn(id) }
                     val occurrence = state.snapshot.occurrences.firstOrNull { it.id == id }
                     CheckInScreen(occurrence, state, if (checkIn.occurrenceId == id) checkIn else CheckInState(id),
                         { model.cancelCheckIn(); nav.popBackStack() }, { nav.navigate("editor?goalId=${it.id}") },
                         { nav.navigate("history") { popUpTo("home"); launchSingleTop = true } },
-                        { requestLocation { model.locate(id) } }, { model.photoCaptured(id, it) }, model::submit,
-                        model::cancelCheckIn, model::failCheckIn)
+                        { requestLocation { model.locate(id, completeWhenReady = occurrence?.goal?.requirePhoto == false) } },
+                        { model.photoCaptured(id, it); model.submit() }, model::submit,
+                        model::cancelCheckIn, model::failCheckIn, startOnOpen = backStack.arguments?.getBoolean("start") == true,
+                        onPhotoStarted = { model.photoCaptureStarted(id) })
                 }
             }
         }
     }
     }
-    if (pickingPlace) androidx.compose.ui.window.Dialog(onDismissRequest = { pickingPlace = false },
+    historyResult?.let { HistoryResultDialog(it, state) { historyResult = null } }
+    if (exactReminderPrompt) AlertDialog(onDismissRequest = { exactReminderPrompt = false },
+        title = { Text(stringResource(R.string.reminder_precision_title)) },
+        text = { Text(stringResource(R.string.reminder_precision_description)) },
+        confirmButton = { TextButton(onClick = {
+            exactReminderPrompt = false
+            if (android.os.Build.VERSION.SDK_INT >= 31) context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}")))
+        }) { Text(stringResource(R.string.reminder_precision_allow)) } },
+        dismissButton = { TextButton(onClick = { exactReminderPrompt = false }) { Text(stringResource(R.string.reminder_precision_later)) } })
+    if (pickingPlace) androidx.compose.ui.window.Dialog(onDismissRequest = { dismissPlacePicker?.invoke() },
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize().systemBarsPadding(), color = Lavender) {
             PlacePickerScreen(initialPlace, state.snapshot.savedPlaces, { pickingPlace = false }, requestLocation, model::currentLocation,
-                onSelect = { place, _ -> model.savePlace(SavedPlace(id = placeId ?: java.util.UUID.randomUUID().toString(), place = place)) { pickingPlace = false } }, allowCatalogSave = false)
+                onSelect = { place, _ -> model.savePlace(SavedPlace(id = placeId ?: java.util.UUID.randomUUID().toString(), place = place)) { pickingPlace = false } }, allowCatalogSave = false, onDismissReady = { dismissPlacePicker = it })
         }
     }
     if (workspace) AlertDialog(onDismissRequest = { workspace = false },
-        title = { Text(stringResource(R.string.workspace_title)) },
+        title = { Text(stringResource(R.string.language)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.account_description))
-                Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
-                listOf("" to R.string.system_language, "en" to R.string.english, "zh-Hant" to R.string.traditional_chinese).forEach { (code, label) ->
-                    TextButton(onClick = { workspace = false; onLanguage(code) }) { Text(stringResource(label)) }
-                }
+            LanguageSettingsContent(context.getSharedPreferences("preferences", android.content.Context.MODE_PRIVATE).getString("language", "").orEmpty()) {
+                workspace = false; onLanguage(it)
             }
         }, confirmButton = { TextButton(onClick = { workspace = false }) { Text(stringResource(R.string.close)) } })
     if (permissionHint) AlertDialog(onDismissRequest = { permissionHint = false },

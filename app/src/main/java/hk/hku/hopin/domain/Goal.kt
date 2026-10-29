@@ -25,7 +25,7 @@ data class Place(val name: String, val latitude: Double, val longitude: Double, 
     }
 }
 
-data class GoalCategory(val id: String, val name: String, val iconKey: String = "star") {
+data class GoalCategory(val id: String, val name: String, val iconKey: String = "star", val colorHex: Long = 0xFF806091) {
     init { require(id.isNotBlank()); require(name.isNotBlank()) }
     companion object {
         val STUDY = GoalCategory("STUDY", "Study", "study")
@@ -38,6 +38,8 @@ data class GoalCategory(val id: String, val name: String, val iconKey: String = 
 }
 
 data class SavedPlace(val id: String = UUID.randomUUID().toString(), val place: Place)
+
+enum class Recurrence { ONCE, DAILY, WEEKLY, MONTHLY, YEARLY }
 
 data class Goal(
     val id: String = UUID.randomUUID().toString(),
@@ -53,15 +55,70 @@ data class Goal(
     val requirePhoto: Boolean = false,
     val requireAi: Boolean = false,
     val paused: Boolean = false,
+    val recurrence: Recurrence = if (weekdays.isEmpty()) Recurrence.ONCE else Recurrence.WEEKLY,
+    val repeatInterval: Int = 1,
+    val endDate: LocalDate? = null,
+    val reminderEnabled: Boolean = true,
+    val reminderMinutesBefore: Int = minutesBefore,
 ) {
     init {
         require(title.isNotBlank())
         require(minutesBefore >= 0 && minutesAfter >= 0 && minutesBefore.toLong() + minutesAfter > 0)
+        require(repeatInterval > 0)
+        require(endDate == null || !endDate.isBefore(startDate))
+        require(reminderMinutesBefore >= 0)
+        require(recurrence != Recurrence.WEEKLY || weekdays.isNotEmpty())
         require(!requireAi || requirePhoto)
     }
 
-    fun occursOn(date: LocalDate): Boolean = !paused && !date.isBefore(startDate) &&
-        if (weekdays.isEmpty()) date == startDate else date.dayOfWeek in weekdays
+    fun occursOn(date: LocalDate): Boolean {
+        if (paused || date.isBefore(startDate) || endDate?.let { date.isAfter(it) } == true) return false
+        return when (recurrence) {
+            Recurrence.ONCE -> date == startDate
+            Recurrence.DAILY -> java.time.temporal.ChronoUnit.DAYS.between(startDate, date) % repeatInterval == 0L
+            Recurrence.WEEKLY -> date.dayOfWeek in weekdays && java.time.temporal.ChronoUnit.WEEKS.between(
+                startDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                date.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))) % repeatInterval == 0L
+            Recurrence.MONTHLY -> date.dayOfMonth == startDate.dayOfMonth && java.time.temporal.ChronoUnit.MONTHS.between(
+                startDate.withDayOfMonth(1), date.withDayOfMonth(1)) % repeatInterval == 0L
+            Recurrence.YEARLY -> date.month == startDate.month && date.dayOfMonth == startDate.dayOfMonth &&
+                (date.year - startDate.year) % repeatInterval == 0
+        }
+    }
+
+    fun nextDate(onOrAfter: LocalDate): LocalDate? {
+        if (paused) return null
+        val first = maxOf(startDate, onOrAfter)
+        if (endDate?.let { first.isAfter(it) } == true) return null
+        val next = when (recurrence) {
+            Recurrence.ONCE -> startDate.takeIf { !it.isBefore(first) }
+            Recurrence.DAILY -> {
+                val elapsed = java.time.temporal.ChronoUnit.DAYS.between(startDate, first)
+                startDate.plusDays(((elapsed + repeatInterval - 1) / repeatInterval) * repeatInterval)
+            }
+            Recurrence.WEEKLY -> {
+                val week = startDate.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val elapsed = java.time.temporal.ChronoUnit.WEEKS.between(week, first.with(java.time.temporal.TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)))
+                val cycle = elapsed / repeatInterval
+                sequenceOf(cycle, cycle + 1).flatMap { value ->
+                    weekdays.sortedBy { it.value }.asSequence().map { week.plusWeeks(value * repeatInterval).plusDays((it.value - 1).toLong()) }
+                }.firstOrNull { !it.isBefore(first) }
+            }
+            Recurrence.MONTHLY -> {
+                val elapsed = java.time.temporal.ChronoUnit.MONTHS.between(startDate.withDayOfMonth(1), first.withDayOfMonth(1))
+                generateSequence(elapsed / repeatInterval) { it + 1 }.map { startDate.withDayOfMonth(1).plusMonths(it * repeatInterval) }
+                    .mapNotNull { month -> startDate.dayOfMonth.takeIf { it <= month.lengthOfMonth() }?.let(month::withDayOfMonth) }
+                    .first { !it.isBefore(first) }
+            }
+            Recurrence.YEARLY -> {
+                val elapsed = (first.year - startDate.year).toLong()
+                generateSequence(elapsed / repeatInterval) { it + 1 }.map { startDate.year + it * repeatInterval }
+                    .mapNotNull { year -> runCatching { LocalDate.of(year.toInt(), startDate.month, startDate.dayOfMonth) }.getOrNull() }
+                    .first { !it.isBefore(first) }
+            }
+        }
+        return next?.takeIf { endDate == null || !it.isAfter(endDate) }
+    }
 
     fun occurrence(date: LocalDate): Occurrence {
         require(occursOn(date))

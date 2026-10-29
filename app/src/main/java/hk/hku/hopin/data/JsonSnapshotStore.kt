@@ -61,8 +61,8 @@ object SnapshotJson {
     }
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
-    fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey)
-    private fun readCategory(json: JSONObject) = GoalCategory(json.getString("id"), json.getString("name"), json.optString("icon", "star"))
+    fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey).put("colorHex", value.colorHex)
+    private fun readCategory(json: JSONObject) = GoalCategory(json.getString("id"), json.getString("name"), json.optString("icon", "star"), json.optLong("colorHex", 0xFF806091))
     fun writePlace(value: Place) = JSONObject().put("name", value.name).put("lat", value.latitude).put("lon", value.longitude).put("radius", value.radiusMeters)
     private fun readPlace(json: JSONObject) = Place(json.getString("name"), json.getDouble("lat"), json.getDouble("lon"), json.getInt("radius"))
 
@@ -73,10 +73,12 @@ object SnapshotJson {
         put("date", goal.startDate.toString()); put("time", goal.time.toString()); put("zone", goal.zoneId.id)
         put("weekdays", JSONArray(goal.weekdays.map { it.value }))
         put("before", goal.minutesBefore); put("after", goal.minutesAfter)
+        put("recurrence", goal.recurrence.name); put("interval", goal.repeatInterval)
+        put("endDate", goal.endDate?.toString()); put("reminderEnabled", goal.reminderEnabled); put("reminderBefore", goal.reminderMinutesBefore)
         put("photo", goal.requirePhoto); put("ai", goal.requireAi); put("paused", goal.paused)
     }
 
-    private fun readGoal(json: JSONObject): Goal {
+    internal fun readGoal(json: JSONObject): Goal {
         val place = json.getJSONObject("place")
         val days = json.getJSONArray("weekdays")
         return Goal(
@@ -87,6 +89,10 @@ object SnapshotJson {
             zoneId = ZoneId.of(json.getString("zone")),
             weekdays = (0 until days.length()).map { DayOfWeek.of(days.getInt(it)) }.toSet(),
             minutesBefore = json.getInt("before"), minutesAfter = json.getInt("after"),
+            recurrence = json.optString("recurrence").takeIf { it.isNotBlank() }?.let(Recurrence::valueOf) ?: if (days.length() == 0) Recurrence.ONCE else Recurrence.WEEKLY,
+            repeatInterval = json.optInt("interval", 1),
+            endDate = json.optString("endDate").takeIf { it.isNotBlank() && it != "null" }?.let(LocalDate::parse),
+            reminderEnabled = json.optBoolean("reminderEnabled", true), reminderMinutesBefore = json.optInt("reminderBefore", json.getInt("before")),
             requirePhoto = json.getBoolean("photo"), requireAi = json.getBoolean("ai"), paused = json.getBoolean("paused"),
         )
     }

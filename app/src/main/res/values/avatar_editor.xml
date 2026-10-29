@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="category_search_icons">Search icons</string>
+    <string name="category_icons_empty">Try another icon name.</string>
+    <string name="profile_view_photo">View profile photo</string>
+    <string name="profile_photo">Profile photo</string>
+    <string name="profile_delete_photo">Delete profile photo</string>
+    <string name="profile_crop_photo">Crop profile photo</string>
+    <string name="profile_crop_hint">Move the circle to frame your photo. Pinch or drag its edge to resize.</string>
+    <string name="profile_use_photo">Use photo</string>
+    <string name="profile_photo_save_failed">Could not save your photo. Please try again.</string>
+    <string name="profile_photo_crop_failed">Could not crop this photo. Please choose it again.</string>
+    <string name="profile_photo_saving">Saving photo…</string>
+</resources>

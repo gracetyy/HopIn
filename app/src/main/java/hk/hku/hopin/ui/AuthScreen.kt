@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.foundation.shape.RoundedCornerShape
+import hk.hku.hopin.ui.components.*
+import hk.hku.hopin.ui.theme.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -31,6 +36,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
     var email by rememberSaveable { mutableStateOf("") }
     var identifier by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var code by remember { mutableStateOf("") }
     var recoveryEmail by rememberSaveable { mutableStateOf("") }
     var newPassword by remember { mutableStateOf("") }
@@ -61,7 +67,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
         }
     }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             Box {
@@ -81,7 +87,13 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                 }
             }
         }
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Surface(shape = RoundedCornerShape(32.dp), color = SoftPurple) { Bunny(Modifier.size(120.dp).padding(8.dp)) }
+            Spacer(Modifier.height(16.dp))
+            Text(stringResource(R.string.app_name), style = MaterialTheme.typography.displaySmall, color = Plum)
+            Text(stringResource(R.string.auth_welcome_detail), style = MaterialTheme.typography.bodyMedium, color = MutedPurple)
+        }
+        Spacer(Modifier.height(4.dp))
         Text(stringResource(when (page) {
             AuthPage.LOGIN -> R.string.auth_login_title
             AuthPage.REGISTER -> R.string.auth_register_title
@@ -94,14 +106,19 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
         when (page) {
             AuthPage.LOGIN -> {
                 OutlinedTextField(identifier, { identifier = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.auth_identifier)) })
+                    label = { Text(stringResource(R.string.auth_identifier)) },
+                    leadingIcon = { Icon(Icons.Rounded.PersonOutline, null) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), label = { Text(stringResource(R.string.auth_password)) })
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                    trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, stringResource(if (passwordVisible) R.string.auth_hide_password else R.string.auth_show_password)) } },
+                    label = { Text(stringResource(R.string.auth_password)) })
                 Button(onClick = { submit { auth.signIn(identifier, password) } },
-                    enabled = !busy && identifier.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+                    enabled = !busy && identifier.isNotBlank() && password.isNotBlank(), modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                     Text(stringResource(R.string.auth_login))
                 }
-                TextButton(onClick = { page = AuthPage.REGISTER; error = null; password = "" }) {
+                TextButton(onClick = { page = AuthPage.REGISTER; error = null; password = "" }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                     Text(stringResource(R.string.auth_create_account))
                 }
                 TextButton(onClick = {
@@ -116,9 +133,13 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     label = { Text(stringResource(R.string.auth_username)) },
                     supportingText = { Text(stringResource(R.string.auth_username_hint)) })
                 OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text(stringResource(R.string.auth_email)) })
+                    label = { Text(stringResource(R.string.auth_email)) }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email))
                 OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(), label = { Text(stringResource(R.string.auth_password)) })
+                    visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    leadingIcon = { Icon(Icons.Rounded.Lock, null) },
+                    trailingIcon = { IconButton(onClick = { passwordVisible = !passwordVisible }) { Icon(if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility, stringResource(if (passwordVisible) R.string.auth_hide_password else R.string.auth_show_password)) } },
+                    label = { Text(stringResource(R.string.auth_password)) })
                 Button(onClick = {
                     submit {
                         auth.signUp(username, email, password)
@@ -127,7 +148,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     }
                 }, enabled = !busy && usernamePattern.matches(username.trim()) &&
                     android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches() && password.length >= 8,
-                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.auth_create_account)) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text(stringResource(R.string.auth_create_account)) }
                 TextButton(onClick = { page = AuthPage.LOGIN; error = null; password = "" }) {
                     Text(stringResource(R.string.auth_have_account))
                 }
@@ -138,7 +159,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text(stringResource(R.string.auth_code)) })
                 Button(onClick = { submit { auth.verify(email, code) } }, enabled = !busy && code.length == verificationCodeLength,
-                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.auth_verify)) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text(stringResource(R.string.auth_verify)) }
                 TextButton(onClick = {
                     submit { auth.resend(email); notice = resentMessage }
                 }, enabled = !busy) { Text(stringResource(R.string.auth_resend)) }
@@ -156,7 +177,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     code = ""
                     page = AuthPage.FORGOT_CODE
                 } }, enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(recoveryEmail.trim()).matches(),
-                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.auth_send_reset_code)) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text(stringResource(R.string.auth_send_reset_code)) }
                 TextButton(onClick = { auth.cancelPasswordReset(); page = AuthPage.LOGIN; error = null }, enabled = !busy) {
                     Text(stringResource(R.string.auth_back_login))
                 }
@@ -167,7 +188,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     label = { Text(stringResource(R.string.auth_code)) })
                 Button(onClick = { submit { auth.verifyRecovery(recoveryEmail, code); page = AuthPage.RESET_PASSWORD } },
-                    enabled = !busy && code.length == verificationCodeLength, modifier = Modifier.fillMaxWidth()) {
+                    enabled = !busy && code.length == verificationCodeLength, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) {
                     Text(stringResource(R.string.auth_verify_code))
                 }
                 TextButton(onClick = { submit { auth.sendPasswordReset(recoveryEmail); code = ""; notice = resetSentMessage } },
@@ -195,7 +216,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
                     page = AuthPage.LOGIN
                     notice = resetSuccessMessage
                 } }, enabled = !busy && newPassword.length >= 8 && newPassword == confirmPassword,
-                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.auth_reset_password)) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text(stringResource(R.string.auth_reset_password)) }
                 TextButton(onClick = { auth.cancelPasswordReset(); page = AuthPage.LOGIN; error = null }, enabled = !busy) {
                     Text(stringResource(R.string.auth_back_login))
                 }
@@ -203,7 +224,7 @@ fun AuthScreen(auth: AuthRepository, onLanguage: (String) -> Unit) {
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         notice?.let { Text(it, color = MaterialTheme.colorScheme.primary) }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        error?.let { Notice(it, error = true) }
         if (!auth.configured) Text(stringResource(R.string.auth_not_configured), color = MaterialTheme.colorScheme.error)
     }
 }

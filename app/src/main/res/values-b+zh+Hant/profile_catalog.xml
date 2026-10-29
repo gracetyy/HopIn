@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+<string name="catalog_color">顏色</string>
+<string name="catalog_selected">已選取</string>
+<string name="profile_edit_photo">編輯個人相片</string>
+<string name="auth_welcome_detail">為重要的事留點時間。</string>
+<string name="auth_show_password">顯示密碼</string>
+<string name="auth_hide_password">隱藏密碼</string>
+</resources>

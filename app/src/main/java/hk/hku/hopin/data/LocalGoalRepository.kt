@@ -119,6 +119,7 @@ class LocalGoalRepository(
             occurrence.goal.id != goal.id || !now.isBefore(occurrence.closesAt) || current.isCompleted(occurrence.id)
         }
         val next = current.copy(
+            categories = if (current.categories.any { it.id == goal.category.id }) current.categories else current.categories + goal.category,
             goals = current.goals.filterNot { it.id == goal.id } + goal,
             occurrences = retained,
             materializedThrough = current.materializedThrough + (goal.id to today.minusDays(1)),

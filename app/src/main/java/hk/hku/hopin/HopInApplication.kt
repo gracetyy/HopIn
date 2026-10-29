@@ -47,6 +47,7 @@ class HopInApplication : Application() {
     }
 
     fun clearUser() {
+        hk.hku.hopin.data.PhotoImages.clear()
         reminderJob?.cancel()
         reminderJob = null
         activeUserId = null

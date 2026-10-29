@@ -32,7 +32,7 @@ import java.time.*
 import java.time.format.TextStyle
 
 @Composable
-fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit, onWorkspace: () -> Unit, onPet: () -> Unit = {}, onGoals: () -> Unit = {}) {
+fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit, onWorkspace: () -> Unit, onPet: () -> Unit = {}, onGoals: () -> Unit = {}, onStartCheckIn: (Occurrence) -> Unit = onGoal) {
     val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
     val goals = state.snapshot.calendarOccurrences(today, today)
     val done = goals.count { state.snapshot.isCompleted(it.id) }
@@ -46,7 +46,7 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
             Column() {
                 CompanionBanner(stringResource(R.string.encouragement), mascotWidth = 172.dp, mascotInset = 30.dp)
                 if (next != null) {
-                    HopCard {
+                    HopCard(Modifier.fillMaxWidth()) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Surface(color = if (next.goal.category.id == GoalCategory.FITNESS.id) Color(0xFFFFE5A3) else SoftPurple, shape = CircleShape) {
                                 Icon(next.goal.category.icon(), null, Modifier.padding(10.dp).size(28.dp), tint = Plum)
@@ -65,15 +65,15 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
                             Icon(Icons.Rounded.Place, null, Modifier.size(17.dp), tint = MutedPurple)
                             Text(next.goal.place.name, color = MutedPurple, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        MapPreview(next.goal.place, Modifier.fillMaxWidth().height(94.dp))
-                        Surface(onClick = { onGoal(next) }, color = Golden, shape = RoundedCornerShape(17.dp)) {
+                        MapPreview(next.goal.place, Modifier.fillMaxWidth().height(94.dp), showLocate = false)
+                        val canCheckIn = next.status(state.now, false) == OccurrenceStatus.AVAILABLE
+                        Surface(onClick = { if (canCheckIn) onStartCheckIn(next) else onGoal(next) }, color = Golden, shape = RoundedCornerShape(17.dp)) {
                             Row(Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                                Icon(Icons.Rounded.PhotoCamera, null, Modifier.size(32.dp), tint = Color.White)
+                                Icon(if (next.goal.requirePhoto) Icons.Rounded.PhotoCamera else Icons.Rounded.CheckCircle, null, Modifier.size(32.dp), tint = Plum)
                                 Spacer(Modifier.width(18.dp))
                                 Column {
-                                    Text(stringResource(R.string.check_in), fontSize = 18.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
-                                    Text(stringResource(R.string.show_here), fontSize = 13.sp, lineHeight = 18.sp)
+                                    Text(stringResource(if (!canCheckIn) R.string.view_goal else if (next.goal.requirePhoto) R.string.take_photo_check_in else R.string.check_in), fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -145,7 +145,7 @@ fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -
             item {
                 Row(Modifier.fillMaxWidth().height(74.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.goals), style = MaterialTheme.typography.headlineLarge)
+                        Text(stringResource(R.string.goals), style = MaterialTheme.typography.titleLarge)
                         Text(stringResource(R.string.plan_day), color = MutedPurple, fontSize = 13.sp)
                     }
                     Bunny(Modifier.width(112.dp).height(74.dp))
@@ -201,31 +201,15 @@ fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -
 }
 
 @Composable
-fun HistoryScreen(state: MainState, onGoal: (Occurrence) -> Unit) {
+fun HistoryScreen(state: MainState, onBack: (() -> Unit)? = null, onGoal: (Occurrence) -> Unit) {
     var filter by rememberSaveable { mutableIntStateOf(0) }
-    val history = state.snapshot.occurrences.filter { state.snapshot.isCompleted(it.id) || !state.now.isBefore(it.closesAt) }
+    val history = (state.snapshot.occurrences + state.snapshot.completions.map { it.occurrence }).distinctBy { it.id }
+        .filter { state.snapshot.isCompleted(it.id) || !state.now.isBefore(it.closesAt) }
         .sortedByDescending { it.scheduledAt }.filter {
             filter == 0 || if (filter == 1) state.snapshot.isCompleted(it.id) else !state.snapshot.isCompleted(it.id)
         }
-    val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
-    LazyColumn(contentPadding = PaddingValues(start = 28.dp, end = 28.dp, top = 24.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(0.dp)) {
-        item { BrandHeader(today) }
-        item {
-            Column {
-                CompanionBanner(stringResource(R.string.your_progress), mascotWidth = 172.dp, mascotInset = 30.dp, textSize = 14.sp)
-                HopCard(Modifier.fillMaxWidth()) {
-                    CompletionChart(state.snapshot, today)
-                    Row(Modifier.heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(48.dp), tint = ActiveGold)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(pluralStringResource(R.plurals.checkins_count, state.snapshot.completions.size, state.snapshot.completions.size), style = MaterialTheme.typography.titleLarge)
-                            Text(stringResource(if (state.snapshot.completions.isEmpty()) R.string.calendar_start_encouragement else R.string.showing_up), color = MutedPurple, fontSize = 13.sp)
-                        }
-                    }
-                }
-            }
-        }
+    LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { PageHeading(stringResource(R.string.catalog_history), onBack = onBack) }
         item {
             Row(Modifier.padding(top = 7.dp, bottom = 3.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.all, R.string.verified, R.string.missed).forEachIndexed { index, label ->

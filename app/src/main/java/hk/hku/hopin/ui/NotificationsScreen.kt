@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
+import android.net.Uri
+import hk.hku.hopin.HopInApplication
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -34,13 +36,13 @@ fun NotificationsScreen(items: List<GoalReminder>, onBack: () -> Unit, onOpen: (
     val context = LocalContext.current
     fun allowed() = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
     var enabled by remember { mutableStateOf(allowed()) }
+    val reminders = (context.applicationContext as HopInApplication).reminders
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { enabled = allowed() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = allowed() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = allowed(); reminders.reschedule() }
     LazyColumn(contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageHeading(stringResource(R.string.notifications), onBack = onBack) }
         item {
             HopCard {
-                Text(stringResource(R.string.notification_timing))
                 TextButton(onClick = {
                     if (!enabled && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
                         !context.getSharedPreferences("preferences", 0).getBoolean("notification_requested", false)) {

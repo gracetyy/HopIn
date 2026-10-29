@@ -10,7 +10,7 @@
     <string name="map_no_results">No places found. Try another name.</string>
     <string name="map_tab">Map</string>
     <string name="map_saved">Saved places</string>
-    <string name="map_tap_hint">Tap the map to place the gold pin, then name this location.</string>
+    <string name="map_tap_hint">Hold the map to place the gold pin. Drag the gold edge handle to adjust the radius.</string>
     <string name="map_saved_empty">Save a place to reuse it here.</string>
     <string name="map_radius_value">%1$d m check-in radius</string>
     <string name="map_save_place">Save to my places</string>
@@ -25,4 +25,9 @@
     <string name="notification_checkin_at">Check in at %1$s</string>
     <string name="home_day_summary">Today’s progress</string>
     <string name="home_day_completed">%1$d of %2$d goals completed today</string>
+    <string name="map_optional_name">Place name (optional)</string>
+    <string name="map_clear_search">Clear search</string>
+    <string name="map_radius_label">Radius (m)</string>
+    <string name="map_ready">Map ready</string>
+    <string name="map_loading">Loading map</string>
 </resources>

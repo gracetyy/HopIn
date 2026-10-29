@@ -18,11 +18,10 @@ import hk.hku.hopin.MainActivity
 import hk.hku.hopin.R
 import hk.hku.hopin.domain.GoalSnapshot
 import hk.hku.hopin.domain.Occurrence
+import hk.hku.hopin.data.SnapshotJson
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.flow.first
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,7 +34,7 @@ data class GoalReminder(
     val read: Boolean = false,
 )
 
-class GoalReminders(private val context: Context) {
+class GoalReminders(private val context: Context, private val clock: java.time.Clock = java.time.Clock.systemUTC()) {
     private val preferences = context.getSharedPreferences("goal_reminders", Context.MODE_PRIVATE)
     private val notifications = context.getSystemService(NotificationManager::class.java)
     private val alarms = context.getSystemService(AlarmManager::class.java)
@@ -51,17 +50,33 @@ class GoalReminders(private val context: Context) {
         notifications.cancel(id.hashCode())
     }
 
-    fun refresh() = sync((context.applicationContext as HopInApplication).goals.snapshot.value)
+    fun exactAlarmsAllowed(): Boolean = Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()
+
+    /** Delivery uses the saved schedule even when the app process and network are unavailable. */
+    fun reschedule() {
+        val owner = context.getSharedPreferences("active_account", Context.MODE_PRIVATE).getString("user_id", null)
+        if (owner == null || owner != preferences.getString("owner", null)) return
+        val goals = JSONArray(preferences.getString("goals", "[]"))
+        val completed = JSONArray(preferences.getString("completed", "[]"))
+        deliverAndSchedule(reminderCandidates((0 until goals.length()).map { SnapshotJson.readGoal(goals.getJSONObject(it)) },
+            (0 until completed.length()).mapTo(mutableSetOf()) { completed.getString(it) }, clock.instant(),
+            state.value.mapTo(mutableSetOf()) { it.occurrenceId }))
+    }
 
     fun clear() {
         state.value.forEach { notifications.cancel(it.id.hashCode()) }
         alarms.cancel(alarmIntent())
+        preferences.edit().remove("owner").remove("goals").remove("completed").apply()
         saveInbox(emptyList())
     }
 
     /** Updates the single next alarm whenever goals or completion state change. */
     fun sync(snapshot: GoalSnapshot) {
-        val now = Instant.now()
+        val goals = JSONArray().apply { snapshot.goals.forEach { put(SnapshotJson.writeGoal(it)) } }
+        val completed = JSONArray().apply { snapshot.completions.forEach { put(it.occurrence.id) } }
+        preferences.edit().putString("owner", context.getSharedPreferences("active_account", Context.MODE_PRIVATE).getString("user_id", null))
+            .putString("goals", goals.toString()).putString("completed", completed.toString()).apply()
+        val now = clock.instant()
         val reconciled = reconcileReminders(snapshot, state.value, now)
         val currentById = reconciled.associateBy { it.id }
         state.value.filter { currentById[it.id] != it }.forEach { old ->
@@ -71,16 +86,23 @@ class GoalReminders(private val context: Context) {
         if (reconciled != state.value) saveInbox(reconciled)
         val sent = reconciled.mapTo(mutableSetOf()) { it.occurrenceId }
         val candidates = reminderCandidates(snapshot, now, sent)
-        candidates.filter { !it.opensAt.isAfter(now) }.forEach { occurrence ->
+        deliverAndSchedule(candidates)
+    }
+
+    private fun deliverAndSchedule(candidates: List<Occurrence>) {
+        val now = clock.instant()
+        candidates.filter { !it.remindsAt().isAfter(now) }.forEach { occurrence ->
             val item = GoalReminder(occurrence.id, occurrence.id, occurrence.goal.title, occurrence.goal.place.name, occurrence.scheduledAt)
             saveInbox(listOf(item) + state.value.filterNot { it.id == item.id })
             post(item)
         }
-        val next = candidates.filter { it.opensAt.isAfter(now) }.minByOrNull { it.opensAt }
+        val next = candidates.filter { it.remindsAt().isAfter(now) }.minByOrNull { it.remindsAt() }
         val pending = alarmIntent()
         alarms.cancel(pending)
-        next?.let { alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.opensAt.toEpochMilli(), pending) }
-
+        next?.let {
+            if (exactAlarmsAllowed()) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.remindsAt().toEpochMilli(), pending)
+            else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, it.remindsAt().toEpochMilli(), pending)
+        }
     }
 
     private fun post(item: GoalReminder) {
@@ -92,8 +114,10 @@ class GoalReminders(private val context: Context) {
         val pending = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         notifications.notify(item.id.hashCode(), NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(item.title)
-            .setContentText(context.getString(R.string.notification_checkin_at, item.placeName))
+            .setContentTitle(context.getString(R.string.notification_time_to_check_in, item.title))
+            .setContentText(context.getString(R.string.notification_goal_schedule, item.placeName,
+                java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT)
+                    .withLocale(context.resources.configuration.locales[0]).withZone(java.time.ZoneId.systemDefault()).format(item.scheduledAt)))
             .setContentIntent(pending)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
@@ -124,28 +148,15 @@ class GoalReminders(private val context: Context) {
     companion object {
         const val EXTRA_OCCURRENCE_ID = "hk.hku.hopin.OCCURRENCE_ID"
         private const val CHANNEL = "goal_reminders"
-        private const val ACTION_REMIND = "hk.hku.hopin.REMIND"
+        const val ACTION_REMIND = "hk.hku.hopin.REMIND"
     }
 }
 
 class GoalReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val pending = goAsync()
-        val app = context.applicationContext as HopInApplication
-        app.applicationScope.launch {
-            try {
-                val status = app.auth.status.first { it !is hk.hku.hopin.data.AuthStatus.Loading }
-                if (status is hk.hku.hopin.data.AuthStatus.SignedIn) {
-                    app.goalsForUser(status.userId).refresh(app.clock.instant(), app.clock.instant().atZone(app.clock.zone).toLocalDate())
-                    app.reminders.refresh()
-                }
-            } catch (error: Exception) {
-                if (error is kotlinx.coroutines.CancellationException) throw error
-                // Retain the last known reminder state so a network failure can be retried.
-            } finally {
-                pending.finish()
-            }
-        }
+        if (intent.action !in setOf(GoalReminders.ACTION_REMIND, Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED,
+                Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED, AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED)) return
+        (context.applicationContext as HopInApplication).reminders.reschedule()
     }
 }
 
