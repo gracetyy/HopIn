@@ -120,6 +120,11 @@
     <string name="daily_progress">Today’s progress</string>
     <string name="pet_title">Your little companion</string>
     <string name="pet_description">Your check-ins earn coins for your pet. Feeding, evolution and the shop will connect here.</string>
+    <string name="goto_shop">Go To Shop</string>
+    <string name="pet_feed">Feed Pet</string>
+    <string name="pet_feed_super">SUPER feed Pet</string>
+    <string name="fedToday">Fed Today</string>
+    <string name="notFedToday">Not Fed Today</string>
     <string name="pet_placeholder">Pet preview</string>
     <string name="month_previous">Previous week</string>
     <string name="month_next">Next week</string>

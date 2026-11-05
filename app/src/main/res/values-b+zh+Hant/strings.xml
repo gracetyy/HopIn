@@ -120,6 +120,11 @@
     <string name="daily_progress">今天的進度</string>
     <string name="pet_title">你的小夥伴</string>
     <string name="pet_description">每次打卡都能為寵物賺取金幣。餵食、進化和商店功能將會在這裏推出。</string>
+    <string name="goto_shop">瀏覽商店</string>
+    <string name="pet_feed">餵養寵物</string>
+    <string name="pet_feed_super">超餵養寵物</string>
+    <string name="fedToday">今天已餵</string>
+    <string name="notFedToday">今天未餵</string>
     <string name="pet_placeholder">寵物預覽</string>
     <string name="month_previous">上一星期</string>
     <string name="month_next">下一星期</string>

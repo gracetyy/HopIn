@@ -28,6 +28,7 @@ data class MainState(
     val saving: Boolean = false,
     val openingOccurrence: Boolean = false,
     val legacy: GoalSnapshot? = null,
+    val petData: petData = petData(snapshot)
 )
 data class CheckInState(
     val occurrenceId: String = "",

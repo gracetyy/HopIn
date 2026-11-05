@@ -1,5 +1,26 @@
 package hk.hku.hopin.domain
 
+import hk.hku.hopin.R
+
+
+open class petData(val snapshot: GoalSnapshot){
+    val cos = Cosmetics()
+    val c = Coins(snapshot)
+
+    val s = Streak(c)
+    val cat: Pet = Pet(s,c, "Cat", 0)
+    val dog: Pet = Pet(s,c, "Dog", 1)
+    val rabbit: Pet = Pet(s,c, "Rabbit", 2)
+    val petSum = arrayOf<Pet>(cat, dog, rabbit)
+    val currentlyOwnedPets = mutableListOf<Pet>(cat)
+    val sh = Shop(c, s, petSum, cos)
+
+    fun addPet(id: Int) {
+        if (id == 1) currentlyOwnedPets.add(dog)
+        else currentlyOwnedPets.add(rabbit)
+    }
+
+}
 
 open class Streak(val c: Coins){
     var doneToday: Boolean = false
@@ -17,7 +38,7 @@ open class Streak(val c: Coins){
     public fun allDone(){
         num++
         doneToday = true
-        c.changeCoinSum(3)
+        //c.changeCoinSum(3)
         //subject to change
     }
 
@@ -32,8 +53,12 @@ open class Cosmetics(){
     var shoes = 0
 }
 
-open class Coins(){
-    var balance = 0
+open class Coins(val snapshot: GoalSnapshot){
+    var expense: Int = 0
+    val balance: Int get() {
+        return snapshot.coinBalance - expense
+    }
+    //var balance = snapshot.coinBalance
     var normalFeed = 0
     var buffFeed = 0
 
@@ -41,8 +66,8 @@ open class Coins(){
         return balance
     }
 
-    public fun changeCoinSum(add: Int) {
-        balance += add
+    public fun deductCoinSum(add: Int) {
+        expense += add
     }
 
     public fun changeFeed(amount: Int){
@@ -56,7 +81,7 @@ open class Coins(){
 }
 
 
-open class Pet(val s: Streak, val c: Coins, val cos: Cosmetics, var name: String, var id: Int) {
+open class Pet(val s: Streak, val c: Coins, var name: String, var id: Int) {
 
 
     val xplist = arrayOf<Int>(1,2,4,6,8 ,11,14,17,20,23 ,28,33,38,43,48 ,55,62,69,76,83 ,93,103,113,123,133 ,148,163,178,193,208, 223,238,253,268,283 ,298,313,328,343,358)
@@ -64,11 +89,12 @@ open class Pet(val s: Streak, val c: Coins, val cos: Cosmetics, var name: String
     var fed: Boolean = false
     var exp: Int = 0
     var lvl: Int = 0
-    var obtained: Boolean = false
+    var obtained: Boolean = (id == 0)
     var puzzlePiece: Int = 0
     var hatOn: Boolean = false
     var shirtOn: Boolean = false
     var shoesOn: Boolean = false
+
 
 
 
@@ -78,8 +104,12 @@ open class Pet(val s: Streak, val c: Coins, val cos: Cosmetics, var name: String
     }
 
 
-    public fun feed(type: Boolean) {
+    public fun feed(type: Boolean): Int {
         state = 0
+        if (!type) if (c.normalFeed == 0) return 0;
+        if (type) if (c.buffFeed == 0) return 0;
+        if (this.fed) return 1;
+
         fed = true
         if (!type) {    //normal
             c.changeFeed(-1)
@@ -93,6 +123,7 @@ open class Pet(val s: Streak, val c: Coins, val cos: Cosmetics, var name: String
             else if (streakCheck > 21) expIncrease(15)
             //No streak no xp increase
         }
+        return 2;       //dummy
 
     }
 
@@ -142,11 +173,11 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>, val cos: Co
         }
         fun purchase(id: Int){
             limit -= 1
-            c.changeCoinSum(-price)
+            c.deductCoinSum(price)
             if (id == 0) c.changeFeed(1) //feed
             else if (id == 1) c.changeBuffedFeed(1) //buffed feed
             else if (id == 2) s.streakWaiver++ //streak waiver
-            else if (id >= 3 && id < 6) {   //cosmetics
+            else if (id in 3..<6) {   //cosmetics
                 when (itemID-3) {
                     0 -> cos.hat++
                     1 -> cos.shirt++
@@ -167,15 +198,15 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>, val cos: Co
         itemList.add(item(itemID, price, limit))
     }
 
-    fun shopInit(){
-        addItem(0, 1, 999)
-        addItem(1,3,999)
-        addItem(2,5,1)
-        addItem(3, 10, 9)
-        addItem(4,10,9)
-        addItem(5,10,9)
-        addItem(6, 10, 9)
-        addItem(7, 10, 9)
+    init{
+        this.addItem(0, 1, 999)
+        this.addItem(1,3,999)
+        this.addItem(2,5,1)
+        this.addItem(3, 10, 9)
+        this.addItem(4,10,9)
+        this.addItem(5,10,9)
+        this.addItem(6, 10, 9)
+        this.addItem(7, 10, 9)
     }
 
 }
