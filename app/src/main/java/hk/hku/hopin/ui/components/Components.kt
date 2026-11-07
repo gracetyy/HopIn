@@ -117,8 +117,9 @@ fun StatusPill(status: OccurrenceStatus) {
 }
 
 @Composable
-fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, photoPath: String? = null, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(17.dp), color = Color.White) {
+fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, photoPath: String? = null, onClick: (() -> Unit)? = null,
+    showLocation: Boolean = true) {
+    val row: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().heightIn(min = 94.dp).padding(10.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (photoPath != null) PhotoImage(photoPath, Modifier.width(94.dp).height(70.dp), occurrence.goal.category.icon())
@@ -130,15 +131,17 @@ fun GoalRow(occurrence: Occurrence, status: OccurrenceStatus, photoPath: String?
                 Text(occurrence.goal.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(timeLabel(occurrence.scheduledAt, occurrence.goal.zoneId), color = MutedPurple, fontSize = 12.sp)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (showLocation) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     Icon(Icons.Rounded.Place, null, Modifier.size(14.dp), tint = Plum)
                     Text(occurrence.goal.place.name, color = MutedPurple, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 StatusPill(status)
             }
-            Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = Plum)
+            if (onClick != null) Icon(Icons.Rounded.ChevronRight, null, Modifier.size(19.dp), tint = Plum)
         }
     }
+    if (onClick == null) Surface(shape = RoundedCornerShape(17.dp), color = Color.White, content = row)
+    else Surface(onClick = onClick, shape = RoundedCornerShape(17.dp), color = Color.White, content = row)
 }
 
 @Composable

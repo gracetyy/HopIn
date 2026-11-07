@@ -61,6 +61,17 @@ class CloudGoalRepository(
         requireSession()
         state.value = SnapshotJson.decode(result)
         loadedState.value = true
+        try {
+            FriendsRepository(auth).publish(state.value.displayName,
+                hk.hku.hopin.domain.petData(state.value).currentlyOwnedPets.map { it.name },
+                state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
+                    goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
+                    goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Friend sharing must not make a successful personal cloud sync fail.
+        }
     }
 
     override suspend fun refresh(now: Instant, through: LocalDate) = mutex.withLock {
