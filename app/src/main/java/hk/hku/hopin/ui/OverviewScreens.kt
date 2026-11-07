@@ -141,7 +141,7 @@ fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -
     Box(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { BrandHeader(today) }
+            item { BrandHeader(today, showActions = !readOnly) }
             item {
                 Row(Modifier.fillMaxWidth().height(74.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

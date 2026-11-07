@@ -41,7 +41,8 @@ import hk.hku.hopin.ui.theme.*
 import java.time.LocalDate
 
 @Composable
-fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_name), onWorkspace: (() -> Unit)? = null) {
+fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_name), onWorkspace: (() -> Unit)? = null,
+    showActions: Boolean = true) {
     val actions = LocalAppActions.current
     val workspaceLabel = stringResource(R.string.profile)
     val profileAction = onWorkspace ?: actions.onProfile
@@ -56,18 +57,20 @@ fun BrandHeader(date: LocalDate, title: String = stringResource(R.string.app_nam
             }
             Text(dateLabel(date), color = MutedPurple, fontSize = 16.sp, lineHeight = 20.sp)
         }
-        IconButton(onClick = actions.onNotifications) {
+        if (showActions) IconButton(onClick = actions.onNotifications) {
             Box(Modifier.size(27.dp)) {
                 Icon(Icons.Outlined.Notifications, stringResource(R.string.notifications), Modifier.fillMaxSize(), tint = Plum)
                 if (actions.hasUnread) Box(Modifier.align(Alignment.TopEnd).size(7.dp).background(Golden, CircleShape))
             }
         }
-        Spacer(Modifier.width(16.dp))
-        Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFFFF1E6))
-            .clickable(onClickLabel = workspaceLabel, onClick = profileAction).semantics { contentDescription = workspaceLabel },
-            contentAlignment = Alignment.BottomCenter) {
-            if (actions.avatarPath == null) Bunny(Modifier.size(43.dp))
-            else PhotoImage(actions.avatarPath, Modifier.fillMaxSize())
+        if (showActions) {
+            Spacer(Modifier.width(16.dp))
+            Box(Modifier.size(50.dp).clip(CircleShape).background(Color(0xFFFFF1E6))
+                .clickable(onClickLabel = workspaceLabel, onClick = profileAction).semantics { contentDescription = workspaceLabel },
+                contentAlignment = Alignment.BottomCenter) {
+                if (actions.avatarPath == null) Bunny(Modifier.size(43.dp))
+                else PhotoImage(actions.avatarPath, Modifier.fillMaxSize())
+            }
         }
     }
 }
