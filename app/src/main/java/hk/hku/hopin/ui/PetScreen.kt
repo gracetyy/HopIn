@@ -18,42 +18,45 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.navigation.compose.*
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import kotlinx.serialization.Serializable
 
-/*
-@Serializable
-data object ThePetScreen
 
-@Serializable
-data object ShopScreen
+
+import androidx.compose.runtime.remember
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 
 @Composable
-fun PetScreen(state: MainState, modifier: Modifier = Modifier) {
-    val navController = rememberNavController()
+fun PetShopFlowContainer(state: MainState) {
+    val flowNavController = rememberNavController()
+
+    // 💡 State Hoisting: Instantiate MainState once here so both screens share it
+    val sharedMainState = remember { MainState() }
 
     NavHost(
-        navController = navController,
-        startDestination = ThePetScreen,
-        modifier = modifier
+        navController = flowNavController,
+        startDestination = "pet_screen" // PetScreen is summoned first
     ) {
-        composable<ThePetScreen> {
-            PetScreenContent(
-                state = state,
-                onNavigateToDetail = { navController.navigate(ShopScreen) }
+        // Pet Screen Destination
+        composable("pet_screen") {
+            PetScreen(
+                state = sharedMainState,
+                onNavigateToShop = { flowNavController.navigate("shop_screen") }
             )
         }
 
-        composable<ShopScreen> {
-            ShopScreenContent(
-                state = state,
-                onBack = { navController.popBackStack() }
+        // Shop Screen Destination
+        composable("shop_screen") {
+            ShopScreen(
+                state = sharedMainState,
+                onNavigateBackToPet = { flowNavController.popBackStack() }
+                // 💡 popBackStack() destroys the shop screen and safely returns to the existing pet screen
             )
         }
     }
@@ -61,28 +64,46 @@ fun PetScreen(state: MainState, modifier: Modifier = Modifier) {
 
 
 @Composable
-fun PetScreenContent( state: MainState, onNavigateToDetail: () -> Unit = {}, modifier: Modifier = Modifier) {
-
-
- */
-@Composable
-fun PetScreen(state: MainState){
+fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
     val scope = rememberCoroutineScope()
     val balance: Int = state.petData.c.balance
     var currentViewingPetID: Int = 0;
-    var fedText = remember { mutableStateOf( "")}
-    var name = remember { mutableStateOf("") }
-    var hp = remember {mutableStateOf("")}
-    val fedString = stringResource(R.string.fedToday)
+    var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
+    var xp = remember { mutableStateOf(state.petData.currentlyOwnedPets[0].exp) }
+    var hp = remember {mutableStateOf(4-state.petData.currentlyOwnedPets[0].state)}
+    var feed = remember{mutableStateOf(state.petData.c.normalFeed)}
+    var buffedFeed = remember{mutableStateOf(state.petData.c.buffFeed)}
+
 
 
     val totalPets = state.petData.currentlyOwnedPets.size
 
-    LaunchedEffect(Unit) {
-        if (state.petData.currentlyOwnedPets[currentViewingPetID].fed) {
+
+    fun petFeed(feedType: Boolean){
+        if (!feedType) { //normal
+            state.petData.currentlyOwnedPets[currentViewingPetID].feed(true)
+            feed.value = state.petData.c.normalFeed
+
+        }
+        else {
+            state.petData.currentlyOwnedPets[currentViewingPetID].feed(false)
+            buffedFeed.value = state.petData.c.buffFeed
 
         }
 
+        fedText.value = state.petData.currentlyOwnedPets[currentViewingPetID].fed
+
+        xp.value = state.petData.currentlyOwnedPets[currentViewingPetID].exp
+        hp.value = 4
+
+
+    }
+
+    fun updatePet(id: Int) {
+        fedText.value = state.petData.currentlyOwnedPets[currentViewingPetID].fed
+
+        xp.value = state.petData.currentlyOwnedPets[currentViewingPetID].exp
+        hp.value = 4
     }
 
 
@@ -107,6 +128,7 @@ fun PetScreen(state: MainState){
                 IconButton(onClick = {
                     currentViewingPetID--
                     if (currentViewingPetID<0) currentViewingPetID = totalPets-1
+                    updatePet(currentViewingPetID)
                     //show pet
                     //update all pet status
                 }) {
@@ -153,6 +175,7 @@ fun PetScreen(state: MainState){
                 IconButton(onClick = {
                     currentViewingPetID++
                     if (currentViewingPetID== totalPets) currentViewingPetID = 0
+                    updatePet(currentViewingPetID)
 
                     //update all pet status
                     //show pet
@@ -168,7 +191,7 @@ fun PetScreen(state: MainState){
                 tonalElevation = 2.dp
             ) {
                 Text(
-                    text = name.value,
+                    text = xp.value.toString(),
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -190,7 +213,7 @@ fun PetScreen(state: MainState){
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
 
 
-                        Text(text = fedText.value)
+                        Text(text = fedText.value.toString())
                     }
                 }
 
@@ -202,43 +225,49 @@ fun PetScreen(state: MainState){
                     tonalElevation = 2.dp
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = "stringResource()")
+                        Text(text = hp.value.toString())
                     }
                 }
             }
 
 
             Row(){
-                Button(
-                    onClick = {
-                        //feed the pet
-                        val checkFeed: Int = (state.petData.petSum[currentViewingPetID].feed(false))
-                        if (checkFeed == 0){
-                            //send message No Pet Feed!
-                        }
-                        else if (checkFeed == 1){
-                            //send message Pet already Fed!
-                        }
-                    },
-                    modifier = Modifier
-                        .height(56.dp),
-                    shape = RectangleShape,
-                ) {
-                    Text(stringResource(R.string.pet_feed))
+                Column(){
+                    Button(
+                        onClick = {
+                            //feed the pet
+                            val checkFeed: Int = (state.petData.currentlyOwnedPets[currentViewingPetID].feed(false))
+                            if (checkFeed == 0){
+                                //send message No Pet Feed!
+                            }
+                            else if (checkFeed == 1){
+                                //send message Pet already Fed!
+                            }
+                            petFeed(false)
+                        },
+                        modifier = Modifier
+                            .height(56.dp),
+                        shape = RectangleShape,
+                    ) {
+                        Text(stringResource(R.string.pet_feed))
+                    }
+                    //Text()
                 }
+
 
                 Spacer(modifier = Modifier.weight(1f))
 
                 Button(
                     onClick = {
                         //feed the pet
-                        val checkFeed: Int = (state.petData.petSum[currentViewingPetID].feed(true))
+                        val checkFeed: Int = (state.petData.currentlyOwnedPets[currentViewingPetID].feed(true))
                         if (checkFeed == 0){
                             //send message No Pet Feed!
                         }
                         else if (checkFeed == 1){
                             //send message Pet already Fed!
                         }
+                        petFeed(true)
                     },
                     modifier = Modifier
                         .height(56.dp),
@@ -253,19 +282,13 @@ fun PetScreen(state: MainState){
 
             }
 
-            Row(){
 
-            }
 
             //Spacer(modifier = Modifier.weight(1f))
 
             Button(
-                onClick = {
-                    //switch to shop screen
-
-
-
-                },
+                onClick = onNavigateToShop
+                ,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
@@ -278,14 +301,25 @@ fun PetScreen(state: MainState){
 
 
 @Composable
-fun StoreScreen(state: MainState) {
+fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
+    val shopItems = intArrayOf(
+        R.string.normalFeed,
+        R.string.buffedFeed,
+        R.string.streakWaiver,
+        R.string.hat,
+        R.string.shirt,
+        R.string.boots,
+        R.string.doggo,
+        R.string.rabbit
+    )
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        // 9 squares grid
+
         LazyVerticalGrid(
+
             columns = GridCells.Fixed(3),
             modifier = Modifier
                 .weight(1f)
@@ -293,7 +327,7 @@ fun StoreScreen(state: MainState) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(9) { index ->
+            items(8) { index ->
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -302,31 +336,43 @@ fun StoreScreen(state: MainState) {
                         modifier = Modifier
                             .size(80.dp)
                             .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
-                    )
+                    ) {
+
+                            Text(stringResource(shopItems[index]))
+
+                    }
                     Button(
-                        onClick = { /* Button below square */ },
+                        onClick = {
+                            if (!state.petData.sh.buy(index-1)) {
+                                //return text (not bought!)
+                            }
+                        },
                         shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .width(80.dp)
                             .height(36.dp)
                     ) {
-                        Text("Button ${index + 1}")
+                        Text(stringResource(R.string.buy))
                     }
                 }
             }
+        }
+
+        Row(){
+
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
         // Big bottom button
         Button(
-            onClick = { /* Big button action */ },
+            onClick = onNavigateBackToPet,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
             shape = RoundedCornerShape(8.dp)
         ) {
-            Text("Big Bottom Button")
+            Text(stringResource(R.string.backPet))
         }
     }
 }

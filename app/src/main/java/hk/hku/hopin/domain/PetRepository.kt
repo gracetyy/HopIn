@@ -190,8 +190,12 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>, val cos: Co
         }
     }
 
-    fun buy(id: Int){
-        if (itemList[id].checkPurchase()) itemList[id]?.purchase(id)
+    fun buy(id: Int): Boolean{
+        if (itemList[id].checkPurchase()) {
+            itemList[id]?.purchase(id)
+            return true
+        }
+        return false
     }
 
     fun addItem(itemID: Int, price: Int, limit: Int){
