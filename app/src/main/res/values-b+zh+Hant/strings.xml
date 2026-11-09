@@ -136,6 +136,7 @@
     <string name="rabbit">兔兔拼圖</string>
     <string name="notYetFed">沒餵飼</string>
     <string name="alreadyFed">已餵飼</string>
+
     <string name="backPet">回到寵物</string>
     <string name="pet_placeholder">寵物預覽</string>
     <string name="month_previous">上一星期</string>

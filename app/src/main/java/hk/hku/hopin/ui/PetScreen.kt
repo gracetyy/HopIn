@@ -43,6 +43,7 @@ fun PetShopFlowContainer(state: MainState) {
         navController = flowNavController,
         startDestination = "pet_screen" // PetScreen is summoned first
     ) {
+
         // Pet Screen Destination
         composable("pet_screen") {
             PetScreen(

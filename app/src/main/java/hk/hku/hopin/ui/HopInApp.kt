@@ -183,7 +183,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                     GoalsScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor?goalId=${it.id}") },
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
-                composable("pet") { PetShopFlowContainer(state)}
+                composable("pet") { PetShopFlowContainer(state) }
                 composable("profile") {
                     LaunchedEffect(Unit) {
                         try { app.auth.refreshUsername() }

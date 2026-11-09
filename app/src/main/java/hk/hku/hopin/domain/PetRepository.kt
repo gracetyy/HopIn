@@ -20,6 +20,7 @@ open class petData(val snapshot: GoalSnapshot){
         else currentlyOwnedPets.add(rabbit)
     }
 
+
 }
 
 open class Streak(val c: Coins){
