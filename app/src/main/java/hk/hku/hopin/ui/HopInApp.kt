@@ -44,6 +44,7 @@ private enum class Destination(val route: String, val label: Int, val icon: Imag
     HOME("home", R.string.home, Icons.Outlined.Home),
     GOALS("goals", R.string.goals, Icons.Outlined.Adjust),
     PET("pet", R.string.pet, Icons.Rounded.Pets),
+    FRIENDS("friends", R.string.friends, Icons.Rounded.PeopleAlt),
     PROFILE("profile", R.string.profile, Icons.Outlined.PersonOutline),
 }
 
@@ -184,6 +185,21 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
                 composable("pet") { PetShopFlowContainer(state) }
+                composable("pet") { PetScreen(state) }
+                composable("friends") { FriendsScreen(app.auth, state.snapshot) { friend ->
+                    nav.navigate("friend/${Uri.encode(friend.userId)}")
+                } }
+                composable("friend/{id}") { backStack ->
+                    val friendId = backStack.arguments?.getString("id").orEmpty()
+                    FriendProfileRoute(app.auth, friendId, onBack = { nav.popBackStack() },
+                        onGoals = { nav.navigate("friend/$friendId/goals") }, onPets = { nav.navigate("friend/$friendId/pets") })
+                }
+                composable("friend/{id}/goals") { backStack ->
+                    FriendGoalsRoute(app.auth, backStack.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                }
+                composable("friend/{id}/pets") { backStack ->
+                    FriendPetsRoute(app.auth, backStack.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                }
                 composable("profile") {
                     LaunchedEffect(Unit) {
                         try { app.auth.refreshUsername() }

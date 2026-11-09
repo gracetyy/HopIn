@@ -130,7 +130,7 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
 
 @Composable
 fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -> Unit, onAdd: () -> Unit,
-    onDate: (LocalDate) -> Unit) {
+    onDate: (LocalDate) -> Unit, readOnly: Boolean = false, ownerName: String? = null, modifier: Modifier = Modifier) {
     val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
     var dateString by rememberSaveable { mutableStateOf(today.toString()) }
     var calendarMode by rememberSaveable { mutableIntStateOf(0) }
@@ -138,15 +138,15 @@ fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -
     val locale = currentLocale()
     val occurrences = remember(state.snapshot, date, today) { state.snapshot.calendarOccurrences(date, today) }
     LaunchedEffect(dateString) { onDate(date) }
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 80.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { BrandHeader(today) }
+            item { BrandHeader(today, showActions = !readOnly) }
             item {
                 Row(Modifier.fillMaxWidth().height(74.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.goals), style = MaterialTheme.typography.titleLarge)
-                        Text(stringResource(R.string.plan_day), color = MutedPurple, fontSize = 13.sp)
+                        Text(ownerName?.let { stringResource(R.string.friends_goals_for, it) } ?: stringResource(R.string.goals), style = MaterialTheme.typography.titleLarge)
+                        Text(if (readOnly) stringResource(R.string.friends_read_only) else stringResource(R.string.plan_day), color = MutedPurple, fontSize = 13.sp)
                     }
                     Bunny(Modifier.width(112.dp).height(74.dp))
                 }
@@ -172,28 +172,31 @@ fun GoalsScreen(state: MainState, onGoal: (Occurrence) -> Unit, onEdit: (Goal) -
             }
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.your_goals), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                    Text(ownerName?.let { stringResource(R.string.friends_goals_for, it) } ?: stringResource(R.string.your_goals), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                     Text(pluralStringResource(R.plurals.goals_count, occurrences.size, occurrences.size), color = MutedPurple)
                 }
             }
             if (occurrences.isEmpty()) item { EmptyState(stringResource(R.string.empty_date), stringResource(R.string.empty_date_description), Icons.Rounded.CalendarMonth) }
             items(occurrences, key = { it.id }) { occurrence ->
                 GoalRow(occurrence, occurrence.status(state.now, state.snapshot.isCompleted(occurrence.id)),
-                    photoPath = state.snapshot.completions.firstOrNull { it.occurrence.id == occurrence.id }?.evidence?.photoPath) { onGoal(occurrence) }
+                    photoPath = state.snapshot.completions.firstOrNull { it.occurrence.id == occurrence.id }?.evidence?.photoPath,
+                    onClick = if (readOnly) null else { { onGoal(occurrence) } }, showLocation = !readOnly)
             }
             val paused = state.snapshot.goals.filter { it.paused }
             if (paused.isNotEmpty()) item { Text(stringResource(R.string.paused), style = MaterialTheme.typography.titleMedium) }
             items(paused, key = { it.id }) { goal ->
-                Surface(onClick = { onEdit(goal) }, color = SoftPurple, shape = RoundedCornerShape(17.dp)) {
+                val pausedContent: @Composable () -> Unit = {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Rounded.PauseCircle, null, tint = MutedPurple)
                         Text(goal.title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
                         Text(stringResource(R.string.paused), color = MutedPurple)
                     }
                 }
+                if (readOnly) Surface(color = SoftPurple, shape = RoundedCornerShape(17.dp), content = pausedContent)
+                else Surface(onClick = { onEdit(goal) }, color = SoftPurple, shape = RoundedCornerShape(17.dp), content = pausedContent)
             }
         }
-        FloatingActionButton(onClick = onAdd, containerColor = Golden, contentColor = Plum, shape = CircleShape,
+        if (!readOnly) FloatingActionButton(onClick = onAdd, containerColor = Golden, contentColor = Plum, shape = CircleShape,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 22.dp, bottom = 12.dp).size(56.dp)) {
             Icon(Icons.Rounded.Add, stringResource(R.string.new_goal), Modifier.size(30.dp))
         }
