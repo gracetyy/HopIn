@@ -149,13 +149,25 @@
     <string name="pet_feed_super">SUPER feed Pet</string>
     <string name="fedToday">Fed Today</string>
     <string name="notFedToday">Not Fed Today</string>
+    <string name="Coins">Coins: </string>
+    <string name="HP"> HP: </string>
     <string name="buy">Buy</string>
+    <string name="remainTimes">Remaining: </string>
+    <string name="exp">Current xp = </string>
+    <string name="level">.               Current level = </string>
+    <string name="overbought">Not Enough Remaining!</string>
+    <string name="buySuccess">Successfully Bought!</string>
+    <string name="cosmeticsNotBought">Cosmetics not Bought for Pet!</string>
+    <string name="notEnoughFeed">Not Enough Feed!</string>
+    <string name="petAlreadyFed">Pet Already Fed!</string>
+    <string name="customize">Customize Pet</string>
     <string name="normalFeed">Normal Feed</string>
+    <string name="notEnoughMoney">Not Enough Money!</string>
     <string name="buffedFeed">Buffed Feed</string>
     <string name="streakWaiver">Streak Waiver</string>
-    <string name="hat">Hat</string>
-    <string name="shirt">Shirt</string>
-    <string name="boots">Boots</string>
+    <string name="dogOutfit">dogOutfit</string>
+    <string name="catOutfit">catOutfit</string>
+    <string name="rabbitOutfit">rabbitOutfit</string>
     <string name="doggo">Doggo Puzzle Piece</string>
     <string name="rabbit">Rabbit Puzzle Piece</string>
     <string name="notYetFed">Not Yet Fed</string>

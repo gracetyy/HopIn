@@ -67,7 +67,8 @@ class HopInApplication : Application() {
                 .forEach { if (it.exists() && !it.delete()) throw java.io.IOException("Could not delete local goals") }
             val ownedPhotos = File(filesDir, "photos/$userId")
             if (ownedPhotos.exists() && !ownedPhotos.deleteRecursively()) throw java.io.IOException("Could not delete account photos")
-            getSharedPreferences("cloud_import", MODE_PRIVATE).edit().remove(userId).apply()
+            getSharedPreferences("cloud_import", MODE_PRIVATE).edit()
+                .remove(userId).remove("${userId}_pet_progress").apply()
             val photoDirectory = File(filesDir, "photos").canonicalFile
             photoPaths.forEach { path ->
                 val photo = File(path).canonicalFile

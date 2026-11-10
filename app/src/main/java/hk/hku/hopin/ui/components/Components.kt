@@ -155,6 +155,7 @@ fun EmptyState(title: String, description: String, icon: ImageVector = Icons.Rou
 
 fun AppError.label(): Int = when (this) {
     AppError.LOAD -> R.string.error_loading
+    AppError.PET_LOAD -> R.string.error_loading
     AppError.SAVE -> R.string.error_storage
     AppError.LOCATION -> R.string.error_location
     AppError.PERMISSION -> R.string.error_permission

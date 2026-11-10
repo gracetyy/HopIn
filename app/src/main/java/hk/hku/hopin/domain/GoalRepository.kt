@@ -31,6 +31,8 @@ sealed interface CompletionResult {
 
 interface GoalRepository {
     val snapshot: StateFlow<GoalSnapshot>
+    suspend fun loadPetProgress(): PetProgress?
+    suspend fun savePetProgress(progress: PetProgress)
     suspend fun saveCategory(category: GoalCategory, now: Instant = Instant.now())
     suspend fun deleteCategory(id: String, replacementId: String?, now: Instant)
     suspend fun saveSavedPlace(savedPlace: SavedPlace)
