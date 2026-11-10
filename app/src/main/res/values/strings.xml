@@ -152,8 +152,11 @@
     <string name="Coins">Coins: </string>
     <string name="HP"> HP: </string>
     <string name="buy">Buy</string>
-    <string name="Exp">Current xp = </string>
-    <string name="Level"> Current level = </string>
+    <string name="exp">Current xp = </string>
+    <string name="level"> Current level = </string>
+    <string name="cosmeticsNotBought">Cosmetics not Bought for Pet!</string>
+    <string name="notEnoughFeed">Not Enough Feed!</string>
+    <string name="petAlreadyFed">Pet Already Fed!</string>
     <string name="customize">Customize Pet</string>
     <string name="normalFeed">Normal Feed</string>
     <string name="buffedFeed">Buffed Feed</string>

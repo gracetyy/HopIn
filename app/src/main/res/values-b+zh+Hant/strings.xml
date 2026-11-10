@@ -150,8 +150,8 @@
     <string name="fedToday">今天已餵</string>
     <string name="notFedToday">今天未餵</string>
     <string name="buy">購買</string>
-    <string name="Exp">經驗值 = </string>
-    <string name="Level"> 等級 = </string>
+    <string name="exp">經驗值 = </string>
+    <string name="level"> 等級 = </string>
     <string name="HP"> 生命值: </string>
     <string name="Coins">金幣： </string>
     <string name="customize">打扮</string>
@@ -165,7 +165,9 @@
     <string name="rabbit">兔兔拼圖</string>
     <string name="notYetFed">沒餵飼</string>
     <string name="alreadyFed">已餵飼</string>
-
+    <string name="notEnoughFeed">飼料不夠！</string>
+    <string name="petAlreadyFed">今天已餵飼！</string>
+    <string name="cosmeticsNotBought">未為寵物購買裝扮！</string>
     <string name="backPet">回到寵物</string>
     <string name="pet_placeholder">寵物預覽</string>
     <string name="month_previous">上一星期</string>

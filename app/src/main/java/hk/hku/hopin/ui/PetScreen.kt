@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import kotlinx.coroutines.launch
 
 @Composable
 fun PetShopFlowContainer(state: MainState) {
@@ -67,6 +68,8 @@ fun PetShopFlowContainer(state: MainState) {
 @Composable
 fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
     val balance: Int = state.petData.c.balance
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var currentViewingPetID: Int = 0;
     var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
     var xp = remember { mutableIntStateOf(state.petData.currentlyOwnedPets[0].exp) }
@@ -74,6 +77,9 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
     var hp = remember {mutableIntStateOf(4-state.petData.currentlyOwnedPets[0].state)}
     var feed = remember{mutableIntStateOf(state.petData.c.normalFeed)}
     var buffedFeed = remember{mutableIntStateOf(state.petData.c.buffFeed)}
+    val cosmeticsNotBought: String = stringResource(R.string.cosmeticsNotBought)
+    val notEnoughFeed: String = stringResource(R.string.notEnoughFeed)
+    val petAlreadyFed: String = stringResource(R.string.petAlreadyFed)
 
 
 
@@ -99,6 +105,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
         fedText.value = state.petData.currentlyOwnedPets[currentViewingPetID].fed
 
         xp.value = state.petData.currentlyOwnedPets[currentViewingPetID].exp
+        level.value = state.petData.currentlyOwnedPets[currentViewingPetID].lvl
         hp.value = 4
 
 
@@ -197,7 +204,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
             ) {
                 Text(
 
-                    text = stringResource(R.string.Exp) + state.petData.currentlyOwnedPets[currentViewingPetID].exp + stringResource(R.string.Level) + state.petData.currentlyOwnedPets[currentViewingPetID].lvl
+                    text = stringResource(R.string.exp) + xp.value.toString() + stringResource(R.string.level) + level.value.toString()
                 )
             }
 
@@ -237,88 +244,123 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                 }
             }
 
+            Scaffold(
+                snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+            ) { paddingValues ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues)   // <-- apply here
+                ) {
+                    Row() {
+                        Column() {
+                            Button(
+                                onClick = {
+                                    //feed the pet
+                                    val checkFeed: Int =
+                                        (state.petData.currentlyOwnedPets[currentViewingPetID].feed(
+                                            false
+                                        ))
+                                    if (checkFeed == 0) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                message = notEnoughFeed
+                                            )
+                                        }
+                                    } else if (checkFeed == 1) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                message = petAlreadyFed
+                                            )
+                                        }
+                                    }
+                                    petFeed(false)
+                                },
+                                modifier = Modifier
+                                    .height(56.dp),
+                                shape = RectangleShape,
+                            ) {
+                                Text(stringResource(R.string.pet_feed))
+                            }
+                            //Text()
+                        }
 
-            Row(){
-                Column(){
-                    Button(
-                        onClick = {
-                            //feed the pet
-                            val checkFeed: Int = (state.petData.currentlyOwnedPets[currentViewingPetID].feed(false))
-                            if (checkFeed == 0){
-                                //send message No Pet Feed!
-                            }
-                            else if (checkFeed == 1){
-                                //send message Pet already Fed!
-                            }
-                            petFeed(false)
-                        },
-                        modifier = Modifier
-                            .height(56.dp),
-                        shape = RectangleShape,
-                    ) {
-                        Text(stringResource(R.string.pet_feed))
+
+                        Spacer(modifier = Modifier.weight(1f))
+
+                        Button(
+                            onClick = {
+                                //feed the pet
+                                val checkFeed: Int =
+                                    (state.petData.currentlyOwnedPets[currentViewingPetID].feed(true))
+                                if (checkFeed == 0) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = notEnoughFeed
+                                        )
+                                    }
+                                } else if (checkFeed == 1) {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = petAlreadyFed
+                                        )
+                                    }
+
+                                    //send message Pet already Fed!
+                                }
+                                petFeed(true)
+                            },
+                            modifier = Modifier
+                                .height(56.dp),
+                            shape = RectangleShape,
+                        ) {
+                            Text(stringResource(R.string.pet_feed_super))
+                        }
                     }
-                    //Text()
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Row() {
+                        Button(
+                            onClick = {
+                                if (state.petData.currentlyOwnedPets[currentViewingPetID].cosUnlocked) {
+                                    state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled =
+                                        !state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled
+                                    //show or not show
+                                } else {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            message = cosmeticsNotBought
+                                        )
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .width(80.dp)
+                                .height(36.dp)
+                        ) {
+                            Text(stringResource(R.string.customize))
+                        }
+
+                    }
+
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    Button(
+                        onClick = onNavigateToShop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                    ) {
+                        Text(stringResource(R.string.goto_shop))
+                    }
                 }
 
 
-                Spacer(modifier = Modifier.weight(1f))
-
-                Button(
-                    onClick = {
-                        //feed the pet
-                        val checkFeed: Int = (state.petData.currentlyOwnedPets[currentViewingPetID].feed(true))
-                        if (checkFeed == 0){
-                            //send message No Pet Feed!
-                        }
-                        else if (checkFeed == 1){
-
-                            //send message Pet already Fed!
-                        }
-                        petFeed(true)
-                    },
-                    modifier = Modifier
-                        .height(56.dp),
-                    shape = RectangleShape,
-                ) {
-                    Text(stringResource(R.string.pet_feed_super))
-                }
-            }
 
 
-            Row(){
-                Button(
-                    onClick = {
-                        if(state.petData.currentlyOwnedPets[currentViewingPetID].cosUnlocked){
-                            state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled = !state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled
-                            //show or not show
-                        }
-                        else {
-                            //send message that no cosmetics are present!
-                        }
-                    },
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier
-                        .width(80.dp)
-                        .height(36.dp)
-                ) {
-                    Text(stringResource(R.string.customize))
-                }
-
-            }
-
-
-
-            //Spacer(modifier = Modifier.weight(1f))
-
-            Button(
-                onClick = onNavigateToShop
-                ,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp),
-            ) {
-                Text(stringResource(R.string.goto_shop))
             }
         }
     }
