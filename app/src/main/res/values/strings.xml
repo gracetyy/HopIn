@@ -149,8 +149,11 @@
     <string name="pet_feed_super">SUPER feed Pet</string>
     <string name="fedToday">Fed Today</string>
     <string name="notFedToday">Not Fed Today</string>
+    <string name="Coins">Coins: </string>
+    <string name="HP"> HP: </string>
     <string name="buy">Buy</string>
-    <string name="Exp">Currentxp = %1$d. Current level = %2$d.</string>
+    <string name="Exp">Current xp = </string>
+    <string name="Level"> Current level = </string>
     <string name="customize">Customize Pet</string>
     <string name="normalFeed">Normal Feed</string>
     <string name="buffedFeed">Buffed Feed</string>

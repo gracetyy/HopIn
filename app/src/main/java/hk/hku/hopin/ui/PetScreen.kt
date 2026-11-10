@@ -69,11 +69,11 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
     val balance: Int = state.petData.c.balance
     var currentViewingPetID: Int = 0;
     var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
-    var xp = remember { mutableStateOf(state.petData.currentlyOwnedPets[0].exp) }
-    var level = remember {mutableStateOf(state.petData.currentlyOwnedPets[0].lvl)}
-    var hp = remember {mutableStateOf(4-state.petData.currentlyOwnedPets[0].state)}
-    var feed = remember{mutableStateOf(state.petData.c.normalFeed)}
-    var buffedFeed = remember{mutableStateOf(state.petData.c.buffFeed)}
+    var xp = remember { mutableIntStateOf(state.petData.currentlyOwnedPets[0].exp) }
+    var level = remember {mutableIntStateOf(state.petData.currentlyOwnedPets[0].lvl)}
+    var hp = remember {mutableIntStateOf(4-state.petData.currentlyOwnedPets[0].state)}
+    var feed = remember{mutableIntStateOf(state.petData.c.normalFeed)}
+    var buffedFeed = remember{mutableIntStateOf(state.petData.c.buffFeed)}
 
 
 
@@ -197,7 +197,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
             ) {
                 Text(
 
-                    text = stringResource(R.string.Exp, state.petData.currentlyOwnedPets[currentViewingPetID].exp, state.petData.currentlyOwnedPets[currentViewingPetID].lvl)
+                    text = stringResource(R.string.Exp) + state.petData.currentlyOwnedPets[currentViewingPetID].exp + stringResource(R.string.Level) + state.petData.currentlyOwnedPets[currentViewingPetID].lvl
                 )
             }
 
@@ -215,9 +215,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                     tonalElevation = 2.dp
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-
-
-                        Text(text = fedText.value.toString())
+                        Text(
+                            text = when {
+                                fedText.value -> stringResource(R.string.fedToday)
+                                else -> stringResource(R.string.notFedToday)
+                            }
+                        )
                     }
                 }
 
@@ -229,7 +232,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                     tonalElevation = 2.dp
                 ) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(text = hp.value.toString())
+                        Text(text = stringResource(R.string.HP) + hp.value.toString())
                     }
                 }
             }
@@ -353,7 +356,7 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
             ) {
                 Text(
 
-                    text = balance.toString(),
+                    text = stringResource(R.string.Coins) + balance.toString(),
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium
                 )

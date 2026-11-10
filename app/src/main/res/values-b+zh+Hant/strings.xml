@@ -150,7 +150,10 @@
     <string name="fedToday">今天已餵</string>
     <string name="notFedToday">今天未餵</string>
     <string name="buy">購買</string>
-    <string name="Exp">經驗值 = %1$d. 等級 = %2$d.</string>
+    <string name="Exp">經驗值 = </string>
+    <string name="Level"> 等級 = </string>
+    <string name="HP"> 生命值: </string>
+    <string name="Coins">金幣： </string>
     <string name="customize">打扮</string>
     <string name="normalFeed">正常飼料</string>
     <string name="buffedFeed">超級飼料</string>
