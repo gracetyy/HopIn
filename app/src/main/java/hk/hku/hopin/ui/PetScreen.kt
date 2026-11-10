@@ -382,6 +382,19 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
         R.string.doggo,
         R.string.rabbit
     )
+
+    val remaining = remember{mutableStateListOf(
+        state.petData.sh.getRemainder(0),
+        state.petData.sh.getRemainder(1),
+        state.petData.sh.getRemainder(2),
+        state.petData.sh.getRemainder(3),
+        state.petData.sh.getRemainder(4),
+        state.petData.sh.getRemainder(5),
+        state.petData.sh.getRemainder(6),
+        state.petData.sh.getRemainder(7),
+
+        )
+    }
     var balance by remember { mutableIntStateOf(state.petData.c.balance) }
     val notEnoughMoney: String = stringResource(R.string.notEnoughMoney)
 
@@ -451,8 +464,9 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
                                     )
                             ) {
 
-                                Text(stringResource(shopItems[index]))
-                                //Text(stringResource() +)
+                                Text(stringResource(shopItems[index]), modifier = Modifier.align(Alignment.TopCenter))
+
+                                Text(stringResource(R.string.remainTimes) + remaining[index], modifier = Modifier.align(Alignment.BottomCenter))
 
                             }
                             Button(

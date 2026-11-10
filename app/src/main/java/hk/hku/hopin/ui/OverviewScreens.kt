@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -29,7 +28,6 @@ import hk.hku.hopin.domain.*
 import hk.hku.hopin.ui.components.*
 import hk.hku.hopin.ui.theme.*
 import java.time.*
-import java.time.format.TextStyle
 
 @Composable
 fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit, onWorkspace: () -> Unit, onPet: () -> Unit = {}, onGoals: () -> Unit = {}, onStartCheckIn: (Occurrence) -> Unit = onGoal) {
@@ -58,7 +56,7 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
                             val minutes = Duration.between(state.now, if (available) next.closesAt else next.opensAt).toMinutes().coerceAtLeast(0)
                             Column(Modifier.width(72.dp), horizontalAlignment = Alignment.End) {
                                 Text(stringResource(R.string.time_left, minutes / 60, minutes % 60), fontSize = if (currentLocale().language == "zh") 14.sp else 19.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold)
-                                Text(if (available) stringResource(R.string.remaining) else stringResource(R.string.opens_later, timeLabel(next.opensAt, next.goal.zoneId)), color = MutedPurple, fontSize = 12.sp, lineHeight = 16.sp)
+                                Text(if (available) stringResource(R.string.remain) else stringResource(R.string.opens_later, timeLabel(next.opensAt, next.goal.zoneId)), color = MutedPurple, fontSize = 12.sp, lineHeight = 16.sp)
                             }
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

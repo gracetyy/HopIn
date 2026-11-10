@@ -152,6 +152,7 @@
     <string name="Coins">Coins: </string>
     <string name="HP"> HP: </string>
     <string name="buy">Buy</string>
+    <string name="remainTimes">Remaining: </string>
     <string name="exp">Current xp = </string>
     <string name="level"> Current level = </string>
     <string name="cosmeticsNotBought">Cosmetics not Bought for Pet!</string>

@@ -157,15 +157,16 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
 
     private val itemList = mutableListOf<item>()
     inner class item(val itemID: Int, val price: Int, var limit: Int) {
-        var petID: Int = 0
+        //var petID: Int = 0
+        var curLimit: Int = limit
 
         fun checkPurchase(): Boolean{
-            if (limit <= 0) return false
+            if (curLimit <= 0) return false
             if (c.getCoinSum() < price) return false
             return true
         }
         fun purchase(id: Int){
-            limit -= 1
+            curLimit -= 1
             c.deductCoinSum(price)
             if (id == 0) c.changeFeed(1) //feed
             else if (id == 1) c.changeBuffedFeed(1) //buffed feed
@@ -181,7 +182,15 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
                 petSum[itemID-6].getPuzzle()
             }
         }
+
+
     }
+
+    fun getRemainder(id: Int): Int{
+
+        return itemList[id].curLimit
+    }
+
 
     fun buy(id: Int): Boolean{
         if (itemList[id].checkPurchase()) {
