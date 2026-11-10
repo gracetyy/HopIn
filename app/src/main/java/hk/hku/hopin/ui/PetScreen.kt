@@ -66,7 +66,7 @@ fun PetShopFlowContainer(state: MainState) {
 
 @Composable
 fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
-    val scope = rememberCoroutineScope()
+    //val scope = rememberCoroutineScope()
     val balance: Int = state.petData.c.balance
     var currentViewingPetID: Int = 0;
     var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
@@ -79,6 +79,10 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
     val totalPets = state.petData.currentlyOwnedPets.size
 
+    fun petImageUpdate(): Boolean{
+        //if ()
+        return true
+    }
 
     fun petFeed(feedType: Boolean){
         if (!feedType) { //normal
@@ -280,6 +284,23 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
 
             Row(){
+                Button(
+                    onClick = {
+                        if(state.petData.currentlyOwnedPets[currentViewingPetID].cosUnlocked){
+                            state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled = !state.petData.currentlyOwnedPets[currentViewingPetID].cosEnabled
+                            //show or not show
+                        }
+                        else {
+                            //send message that no cosmetics are present!
+                        }
+                    },
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .width(80.dp)
+                        .height(36.dp)
+                ) {
+                    Text(stringResource(R.string.buy))
+                }
 
             }
 
@@ -313,6 +334,44 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
         R.string.doggo,
         R.string.rabbit
     )
+    val balance: Int = state.petData.c.balance
+
+    Column(
+        modifier = Modifier
+
+            .padding(horizontal = 8.dp)
+    ) {
+        // Pill on the top-right OUTSIDE the image
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End
+        ) {
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.White,
+                shadowElevation = 2.dp
+            ) {
+                Text(
+
+                    text = balance.toString(),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.labelMedium
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // Image box below the pill
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(4f / 3f)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color(0xFFE0E0E0))
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()

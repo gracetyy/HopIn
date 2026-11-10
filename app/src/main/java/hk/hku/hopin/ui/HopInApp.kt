@@ -185,7 +185,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
                 composable("pet") { PetShopFlowContainer(state) }
-                composable("pet") { PetScreen(state) }
+                composable("pet") { PetShopFlowContainer(state) }
                 composable("friends") { FriendsScreen(app.auth, state.snapshot) { friend ->
                     nav.navigate("friend/${Uri.encode(friend.userId)}")
                 } }

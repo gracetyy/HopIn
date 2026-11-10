@@ -92,9 +92,8 @@ open class Pet(val s: Streak, val c: Coins, var name: String, var id: Int) {
     var lvl: Int = 0
     var obtained: Boolean = (id == 0)
     var puzzlePiece: Int = 0
-    var hatOn: Boolean = false
-    var shirtOn: Boolean = false
-    var shoesOn: Boolean = false
+    var cosUnlocked: Boolean = false
+    var cosEnabled: Boolean = false
 
 
 
@@ -180,9 +179,9 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>, val cos: Co
             else if (id == 2) s.streakWaiver++ //streak waiver
             else if (id in 3..<6) {   //cosmetics
                 when (itemID-3) {
-                    0 -> cos.hat++
-                    1 -> cos.shirt++
-                    2 -> cos.shoes++
+                    0 -> petSum[0].cosUnlocked = true
+                    1 -> petSum[1].cosUnlocked = true
+                    2 -> petSum[2].cosUnlocked = true
                 }
             }
             else {
