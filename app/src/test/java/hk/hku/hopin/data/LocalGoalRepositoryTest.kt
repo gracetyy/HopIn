@@ -3,6 +3,7 @@ package hk.hku.hopin.data
 import hk.hku.hopin.domain.CheckInEvidence
 import hk.hku.hopin.domain.CheckInIssue
 import hk.hku.hopin.domain.CompletionResult
+import hk.hku.hopin.domain.Completion
 import hk.hku.hopin.domain.Goal
 import hk.hku.hopin.domain.GoalCategory
 import hk.hku.hopin.domain.GoalDefaults
@@ -219,6 +220,84 @@ class LocalGoalRepositoryTest {
         assertEquals(1, reloaded.coinBalance)
         assertEquals(evidence, reloaded.completions.single().evidence)
         assertTrue(reloaded.occurrences.any { it.id == occurrence.id })
+    }
+
+    @Test
+    fun petPurchasesSpendEarnedCoinsAndSurviveReload() = runTest {
+        val store = InMemorySnapshotStore()
+        val goal = dailyGoal()
+        val completions = (1..12).map { day ->
+            val occurrence = goal.occurrence(LocalDate.of(2026, 1, day))
+            Completion(occurrence, evidenceFor(occurrence))
+        }
+        val original = LocalGoalRepository(store) { GoalSnapshot(completions = completions) }
+        original.refresh(instant("2026-01-12T12:00:00Z"), LocalDate.of(2026, 1, 12))
+        original.petAction("buy_pet", "CAT")
+        original.petAction("buy_pet", "DOG")
+        assertEquals(2, original.snapshot.value.petState.pets.size)
+        assertEquals(1, original.snapshot.value.coinBalance)
+        original.petAction("buy_food", "MEAL")
+        assertEquals(0, original.snapshot.value.coinBalance)
+        assertEquals(1, original.snapshot.value.petState.meals)
+
+        val reloaded = repository(store)
+        reloaded.refresh(instant("2026-01-12T12:00:00Z"), LocalDate.of(2026, 1, 12))
+        assertEquals(2, reloaded.snapshot.value.petState.pets.size)
+        assertEquals(1, reloaded.snapshot.value.petState.meals)
+        assertEquals(0, reloaded.snapshot.value.coinBalance)
+        assertTrue(runCatching { reloaded.petAction("buy_food", "MEAL") }.isFailure)
+    }
+
+    @Test
+    fun starterChoiceIsFreeAndCannotBeClaimedAgainAfterDeath() = runTest {
+        val store = InMemorySnapshotStore()
+        val original = repository(store)
+        original.petAction("claim_starter", "RABBIT")
+        val starter = original.snapshot.value.petState.pets.single()
+        assertEquals(0, original.snapshot.value.petState.spentCoins)
+        assertTrue(original.snapshot.value.petState.starterClaimed)
+        assertEquals("RABBIT", starter.species.name)
+        assertTrue(runCatching { original.petAction("claim_starter", "CAT") }.isFailure)
+
+        val afterDeath = starter.lastDecayDate.plusDays(5)
+        original.refresh(afterDeath.atStartOfDay(ZoneOffset.UTC).toInstant(), afterDeath)
+        assertFalse(original.snapshot.value.petState.pets.single().alive)
+        assertTrue(runCatching { original.petAction("claim_starter", "CAT") }.isFailure)
+
+        val reloaded = repository(store)
+        reloaded.refresh(afterDeath.atStartOfDay(ZoneOffset.UTC).toInstant(), afterDeath)
+        assertTrue(reloaded.snapshot.value.petState.starterClaimed)
+        assertFalse(reloaded.snapshot.value.petState.pets.single().alive)
+    }
+
+    @Test
+    fun feastAndPotionPurchasesPersistAndPotionOnlyAddsXp() = runTest {
+        val store = InMemorySnapshotStore()
+        val goal = dailyGoal()
+        val completions = (1..3).map { day ->
+            val occurrence = goal.occurrence(LocalDate.of(2026, 1, day))
+            Completion(occurrence, evidenceFor(occurrence))
+        }
+        val original = LocalGoalRepository(store) { GoalSnapshot(completions = completions) }
+        val today = LocalDate.now(ZoneOffset.UTC)
+        original.refresh(today.atStartOfDay(ZoneOffset.UTC).toInstant(), today)
+        original.petAction("claim_starter", "CAT")
+        original.petAction("buy_food", "FEAST")
+        original.petAction("buy_food", "POTION")
+        assertEquals(0, original.snapshot.value.coinBalance)
+
+        val reloaded = repository(store)
+        reloaded.refresh(today.atStartOfDay(ZoneOffset.UTC).toInstant(), today)
+        assertEquals(1, reloaded.snapshot.value.petState.feasts)
+        assertEquals(1, reloaded.snapshot.value.petState.potions)
+        val pet = reloaded.snapshot.value.petState.pets.single()
+        reloaded.petAction("use_potion", pet.id)
+        val after = reloaded.snapshot.value.petState
+        assertEquals(0, after.potions)
+        assertEquals(1, after.feasts)
+        assertEquals(100, after.pets.single().hunger)
+        assertEquals(2, after.pets.single().level)
+        assertEquals(2, after.pets.single().experience)
     }
 
     private fun repository(store: InMemorySnapshotStore): LocalGoalRepository =

@@ -13,8 +13,9 @@ data class GoalSnapshot(
     val occurrences: List<Occurrence> = emptyList(),
     val completions: List<Completion> = emptyList(),
     val materializedThrough: Map<String, LocalDate> = emptyMap(),
+    val petState: PetState = PetState(),
 ) {
-    val coinBalance: Int get() = completions.sumOf { it.coins }
+    val coinBalance: Int get() = (completions.sumOf { it.coins } - petState.spentCoins).coerceAtLeast(0)
 
     fun occurrencesOn(date: LocalDate): List<Occurrence> = occurrences.filter { it.date == date }
         .sortedBy { it.scheduledAt }
@@ -39,6 +40,7 @@ interface GoalRepository {
     suspend fun save(goal: Goal, now: Instant)
     suspend fun setPaused(id: String, paused: Boolean, now: Instant)
     suspend fun complete(occurrenceId: String, evidence: CheckInEvidence): CompletionResult
+    suspend fun petAction(action: String, item: String) { error("Pet shop is unavailable") }
 }
 
 /** Provider implementations return an assessment; completion remains a repository operation. */

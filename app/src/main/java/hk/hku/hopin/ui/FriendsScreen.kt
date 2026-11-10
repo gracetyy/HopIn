@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import hk.hku.hopin.R
 import hk.hku.hopin.data.AuthRepository
 import hk.hku.hopin.data.FriendCard
+import hk.hku.hopin.data.FriendPet
 import hk.hku.hopin.data.FriendsData
 import hk.hku.hopin.data.FriendsRepository
 import hk.hku.hopin.domain.GoalSnapshot
@@ -41,7 +42,7 @@ fun FriendsScreen(auth: AuthRepository, ownSnapshot: GoalSnapshot, onFriend: (Fr
     LaunchedEffect(auth) {
         refresh()
         runCatching { repository.publish(ownSnapshot.displayName,
-            hk.hku.hopin.domain.petData(ownSnapshot).currentlyOwnedPets.map { it.name },
+            ownSnapshot.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
             ownSnapshot.goals.map { goal -> hk.hku.hopin.data.FriendGoal(goal.title, goal.category.name, goal.time.toString(),
                 goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
                 goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) }) }
@@ -96,10 +97,15 @@ private fun FriendItem(friend: FriendCard, onClick: () -> Unit) {
     Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Surface(shape = androidx.compose.foundation.shape.CircleShape, color = SoftPurple) { Bunny(Modifier.size(48.dp)) }
+            Surface(shape = androidx.compose.foundation.shape.CircleShape, color = SoftPurple) {
+                val firstPet = friend.pets.firstOrNull()
+                if (firstPet?.species != null) PetAvatar(firstPet.species, firstPet.stage, false, Modifier.size(48.dp), animate = false)
+                else Bunny(Modifier.size(48.dp))
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(friend.displayName.ifBlank { friend.username }, style = MaterialTheme.typography.titleMedium)
                 Text("@${friend.username}", color = MutedPurple)
+                friend.pets.firstOrNull()?.let { Text(it.name, color = MutedPurple) }
                 Text(stringResource(R.string.friends_view_profile), color = MutedPurple)
             }
         }

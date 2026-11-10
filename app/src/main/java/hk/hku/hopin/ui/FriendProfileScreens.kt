@@ -131,8 +131,13 @@ private fun FriendPetScreen(friend: FriendCard, onBack: () -> Unit) {
         friend.pets.forEach { pet ->
             Card(shape = RoundedCornerShape(22.dp)) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Surface(shape = RoundedCornerShape(18.dp), color = SoftPurple) { Bunny(Modifier.size(150.dp).padding(14.dp)) }
-                    Text(pet, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Surface(shape = RoundedCornerShape(18.dp), color = SoftPurple) {
+                        if (pet.species != null) PetAvatar(pet.species, pet.stage, false, Modifier.size(150.dp).padding(14.dp), animate = true)
+                        else Bunny(Modifier.size(150.dp).padding(14.dp))
+                    }
+                    Text(pet.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text("${pet.species?.label() ?: stringResource(R.string.pet)} · ${stringResource(R.string.pet_level, pet.level)} · ${stringResource(R.string.pet_stage, pet.stage)}",
+                        color = MutedPurple)
                 }
             }
         }

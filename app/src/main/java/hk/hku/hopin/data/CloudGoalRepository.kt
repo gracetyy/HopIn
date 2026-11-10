@@ -50,7 +50,14 @@ class CloudGoalRepository(
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
         client.newCall(request).execute().use {
             val raw = it.body?.string().orEmpty()
-            if (!it.isSuccessful) throw java.io.IOException("Cloud request failed (${it.code})")
+            if (!it.isSuccessful) {
+                val reason = runCatching { JSONObject(raw).optString("message") }.getOrNull()
+                    ?.takeIf { it.isNotBlank() }
+                throw java.io.IOException(if (path.endsWith("/hopin_pet_action") && reason == "Unknown pet action")
+                    "Pet database needs the latest supabase/enable_pets.sql update."
+                else if (path.endsWith("/hopin_pet_action") && reason != null)
+                    "Pet service: $reason" else "Cloud request failed (${it.code})")
+            }
             JSONObject(raw)
         }
     }
@@ -59,11 +66,14 @@ class CloudGoalRepository(
         val result = request("/rest/v1/rpc/hopin_sync", JSONObject().put("operation", operation)
             .put("item", item).put("through_date", through.toString()))
         requireSession()
-        state.value = SnapshotJson.decode(result)
+        val pets = try { petRequest("refresh", "") } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) { state.value.petState.copy(serviceReady = false) }
+        state.value = SnapshotJson.decode(result).copy(petState = pets)
         loadedState.value = true
         try {
             FriendsRepository(auth).publish(state.value.displayName,
-                hk.hku.hopin.domain.petData(state.value).currentlyOwnedPets.map { it.name },
+                state.value.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
                 state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
                     goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
                     goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })
@@ -94,7 +104,7 @@ class CloudGoalRepository(
         val selected = old.copy(goals = old.goals.filter { it.id in goalIds }, completions = completions)
         val result = request("/rest/v1/rpc/hopin_import_legacy", JSONObject().put("snapshot", SnapshotJson.encode(selected)))
         requireSession()
-        state.value = SnapshotJson.decode(result)
+        state.value = SnapshotJson.decode(result).copy(petState = state.value.petState)
         importPreferences.edit().putBoolean(userId, true).apply()
         legacyState.value = null
     }
@@ -115,6 +125,27 @@ class CloudGoalRepository(
     }
     override suspend fun deleteSavedPlace(id: String) = mutex.withLock { sync("delete_place", JSONObject().put("id", id)) }
     override suspend fun setDisplayName(name: String) = mutex.withLock { sync("display_name", JSONObject().put("name", name)) }
+
+    private suspend fun petRequest(action: String, item: String): PetState {
+        val result = request("/rest/v1/rpc/hopin_pet_action", JSONObject().put("action", action).put("item", item))
+        if (!result.has("starterClaimed") || !result.has("potions"))
+            throw java.io.IOException("Pet database is outdated. Apply supabase/enable_pets.sql.")
+        return SnapshotJson.readPetState(result)
+    }
+
+    override suspend fun petAction(action: String, item: String) = mutex.withLock {
+        val pets = petRequest(action, item)
+        requireSession()
+        state.value = state.value.copy(petState = pets)
+        try {
+            FriendsRepository(auth).publish(state.value.displayName,
+                pets.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
+                state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
+                    goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
+                    goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })
+        } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        catch (_: Exception) { /* Personal purchase succeeded even if friend sharing failed. */ }
+    }
 
     override suspend fun complete(occurrenceId: String, evidence: CheckInEvidence): CompletionResult = mutex.withLock {
         val occurrence = state.value.occurrences.firstOrNull { it.id == occurrenceId }

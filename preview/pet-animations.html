@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HopIn pet animation preview</title>
+  <style>
+    :root { font-family: system-ui, sans-serif; color: #352946; background: #f7f2fb; }
+    body { margin: 0; padding: 28px 16px; }
+    main { max-width: 560px; margin: auto; }
+    h1 { font-size: 1.5rem; margin: 0 0 8px; }
+    p { color: #71617e; margin: 0 0 20px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+    button { border: 1px solid #b4a0c3; border-radius: 999px; background: white; color: #443151;
+      padding: 10px 17px; font: inherit; cursor: pointer; }
+    button[aria-pressed="true"], #feed, #evolve { background: #74558c; color: white; border-color: #74558c; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    button:focus-visible { outline: 3px solid #e0b651; outline-offset: 2px; }
+    .stage { background: linear-gradient(#ffffff, #efe4f5); border-radius: 24px;
+      min-height: 340px; display: grid; place-items: center; overflow: hidden; position: relative; }
+    .stage::before { content: ""; position: absolute; width: 310px; height: 310px; border-radius: 50%;
+      background: radial-gradient(circle, #fff9d7 8%, #ffd45ca8 40%, transparent 70%);
+      opacity: 0; pointer-events: none; }
+    .stage::after { content: ""; position: absolute; width: 170px; height: 170px; border: 3px solid #ffd45c;
+      border-radius: 50%; opacity: 0; pointer-events: none;
+      box-shadow: 0 -105px 0 -95px white, 100px -40px 0 -95px white,
+        80px 80px 0 -95px white, -80px 80px 0 -95px white, -100px -40px 0 -95px white; }
+    .stage.evolving::before { animation: evolution-glow 1.8s ease-out; }
+    .stage.evolving::after { animation: evolution-ring 1.8s ease-out; }
+    @keyframes evolution-glow { 0% { opacity: 0; transform: scale(.45); }
+      22% { opacity: 1; } 100% { opacity: 0; transform: scale(1.55); } }
+    @keyframes evolution-ring { 0% { opacity: 0; transform: scale(.65); }
+      24% { opacity: 1; } 100% { opacity: 0; transform: scale(1.7); } }
+    .avatar { width: min(300px, 72vw); aspect-ratio: 1; background-repeat: no-repeat;
+      background-size: 300% 200%; animation: breathe 1.7s ease-in-out infinite alternate;
+      transform-origin: 50% 92%; position: relative; z-index: 1; }
+    .avatar.happy { animation: celebrate .5s ease-out, breathe 1.7s ease-in-out infinite alternate .5s; }
+    @keyframes breathe { from { transform: scaleY(1); } to { transform: scaleY(1.04); } }
+    @keyframes celebrate { 0% { transform: scale(1); } 45% { transform: translateY(-13px) scale(1.05); }
+      100% { transform: translateY(0) scale(1); } }
+    .actions { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+    #status { color: #71617e; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>HopIn pet motion preview</h1>
+    <p>Choose a pet and evolution stage. Feed shows its happy face; Evolve previews the new golden glow.</p>
+    <div class="controls" id="species" aria-label="Pet species"></div>
+    <div class="controls" id="stages" aria-label="Evolution stage"></div>
+    <div class="stage" id="stage"><div class="avatar" id="avatar" role="img" aria-label="Cat, stage 1, calm"></div></div>
+    <div class="actions"><button id="feed" type="button">Feed pet</button><button id="evolve" type="button">Evolve pet</button><span id="status" aria-live="polite">Calm</span></div>
+  </main>
+  <script>
+    const sheets = {
+      Cat: '../app/src/main/res/drawable-nodpi/pet_cat_stages.png',
+      Dog: '../app/src/main/res/drawable-nodpi/pet_dog_stages.png',
+      Rabbit: '../app/src/main/res/drawable-nodpi/pet_rabbit_stages.png'
+    };
+    let species = 'Cat', stage = 1, happy = false, timer, evolutionTimer;
+    const avatar = document.querySelector('#avatar');
+    const stageView = document.querySelector('#stage');
+    function render() {
+      avatar.style.backgroundImage = `url("${sheets[species]}")`;
+      avatar.style.backgroundPosition = `${(stage - 1) * 50}% ${happy ? 100 : 0}%`;
+      avatar.setAttribute('aria-label', `${species}, stage ${stage}, ${happy ? 'happy' : 'calm'}`);
+      avatar.classList.toggle('happy', happy);
+      document.querySelector('#status').textContent = happy ? 'Happy after feeding!' : 'Calm';
+      document.querySelectorAll('[data-species]').forEach(button =>
+        button.setAttribute('aria-pressed', button.dataset.species === species));
+      document.querySelectorAll('[data-stage]').forEach(button =>
+        button.setAttribute('aria-pressed', Number(button.dataset.stage) === stage));
+      document.querySelector('#evolve').disabled = stage === 3;
+    }
+    function evolveTo(value) {
+      if (value <= stage) { stage = value; render(); return; }
+      stage = value; render();
+      clearTimeout(evolutionTimer);
+      stageView.classList.remove('evolving');
+      void stageView.offsetWidth;
+      stageView.classList.add('evolving');
+      document.querySelector('#status').textContent = `Evolved to stage ${stage}!`;
+      evolutionTimer = setTimeout(() => { stageView.classList.remove('evolving'); render(); }, 1800);
+    }
+    for (const name of Object.keys(sheets)) {
+      const button = document.createElement('button'); button.type = 'button';
+      button.textContent = name; button.dataset.species = name;
+      button.onclick = () => { species = name; render(); };
+      document.querySelector('#species').append(button);
+    }
+    for (let value = 1; value <= 3; value++) {
+      const button = document.createElement('button'); button.type = 'button';
+      button.textContent = `Stage ${value}`; button.dataset.stage = value;
+      button.onclick = () => evolveTo(value);
+      document.querySelector('#stages').append(button);
+    }
+    document.querySelector('#feed').onclick = () => {
+      clearTimeout(timer); happy = true; avatar.classList.remove('happy');
+      void avatar.offsetWidth; render(); timer = setTimeout(() => { happy = false; render(); }, 1800);
+    };
+    document.querySelector('#evolve').onclick = () => evolveTo(Math.min(3, stage + 1));
+    render();
+  </script>
+</body>
+</html>

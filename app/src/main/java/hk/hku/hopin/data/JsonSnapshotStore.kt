@@ -42,6 +42,7 @@ object SnapshotJson {
             materializedThrough = root.getJSONObject("through").let { cursors ->
                 cursors.keys().asSequence().associateWith { LocalDate.parse(cursors.getString(it)) }
             },
+            petState = readPetState(root.optJSONObject("petState") ?: JSONObject()),
         )
 
     }
@@ -57,8 +58,29 @@ object SnapshotJson {
                 JSONObject().put("occurrence", writeOccurrence(it.occurrence))
                     .put("evidence", writeEvidence(it.evidence)).put("coins", it.coins)
             }))
+            .put("petState", writePetState(snapshot.petState))
 
     }
+    fun readPetState(json: JSONObject): PetState {
+        val pets = json.optJSONArray("pets")?.let { array -> (0 until array.length()).map { index ->
+            val pet = array.getJSONObject(index)
+            val species = PetSpecies.valueOf(pet.getString("species"))
+            OwnedPet(pet.getString("id"), species,
+                pet.optInt("hunger", 100), pet.optInt("experience", 0), pet.optInt("level", 1),
+                LocalDate.parse(pet.getString("lastDecayDate")), pet.optBoolean("alive", true),
+                pet.optString("name").ifBlank { species.title })
+        } } ?: emptyList()
+        return PetState(pets = pets,
+            meals = json.optInt("meals"), feasts = json.optInt("feasts"), spentCoins = json.optInt("spentCoins"),
+            starterClaimed = json.optBoolean("starterClaimed", pets.isNotEmpty()), potions = json.optInt("potions"))
+    }
+    fun writePetState(state: PetState): JSONObject = JSONObject()
+        .put("pets", JSONArray(state.pets.map { pet -> JSONObject().put("id", pet.id)
+            .put("species", pet.species.name).put("hunger", pet.hunger).put("experience", pet.experience)
+            .put("level", pet.level).put("lastDecayDate", pet.lastDecayDate.toString()).put("alive", pet.alive)
+            .put("name", pet.name) }))
+        .put("meals", state.meals).put("feasts", state.feasts).put("potions", state.potions).put("spentCoins", state.spentCoins)
+        .put("starterClaimed", state.starterClaimed)
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
 
     fun writeCategory(value: GoalCategory) = JSONObject().put("id", value.id).put("name", value.name).put("icon", value.iconKey).put("colorHex", value.colorHex)

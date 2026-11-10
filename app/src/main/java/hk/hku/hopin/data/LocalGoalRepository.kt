@@ -102,8 +102,111 @@ class LocalGoalRepository(
 
     override suspend fun refresh(now: Instant, through: LocalDate) = mutex.withLock {
         load()
-        val next = materialize(state.value, through)
+        val next = materialize(state.value, through).let { snapshot -> snapshot.copy(
+            petState = snapshot.petState.copy(pets = snapshot.petState.pets.map {
+                PetRules.age(it, now.atZone(java.time.ZoneOffset.UTC).toLocalDate()) })) }
         if (next != state.value) publish(next)
+    }
+
+    override suspend fun petAction(action: String, item: String) = mutex.withLock {
+        load()
+        val today = LocalDate.now(java.time.ZoneOffset.UTC)
+        val current = state.value
+        val pets = current.petState.copy(pets = current.petState.pets.map { PetRules.age(it, today) })
+        val next = when (action) {
+            "claim_starter" -> {
+                val species = PetSpecies.valueOf(item)
+                require(!pets.starterClaimed && pets.pets.isEmpty()) { "Starter pet already chosen" }
+                pets.copy(pets = listOf(OwnedPet(java.util.UUID.randomUUID().toString(), species, lastDecayDate = today)),
+                    starterClaimed = true)
+            }
+            "buy_pet" -> {
+                val species = PetSpecies.valueOf(item)
+                require(current.coinBalance >= species.price) { "Not enough coins" }
+                pets.copy(pets = pets.pets + OwnedPet(java.util.UUID.randomUUID().toString(), species, lastDecayDate = today),
+                    spentCoins = pets.spentCoins + species.price, starterClaimed = true)
+            }
+            "buy_food" -> {
+                val food = PetFood.valueOf(item)
+                require(current.coinBalance >= food.price) { "Not enough coins" }
+                pets.copy(meals = pets.meals + if (food == PetFood.MEAL) 1 else 0,
+                    feasts = pets.feasts + if (food == PetFood.FEAST) 1 else 0,
+                    potions = pets.potions + if (food == PetFood.POTION) 1 else 0,
+                    spentCoins = pets.spentCoins + food.price)
+            }
+            "buy_batch" -> {
+                val request = org.json.JSONObject(item)
+                val speciesCounts = PetSpecies.entries.associateWith { request.getInt(it.name) }
+                val foodCounts = PetFood.entries.associateWith { request.getInt(it.name) }
+                require(request.length() == speciesCounts.size + foodCounts.size &&
+                    (speciesCounts.values + foodCounts.values).all { it in 0..99 } &&
+                    (speciesCounts.values + foodCounts.values).sum() > 0) { "Invalid quantity" }
+                val price = speciesCounts.entries.sumOf { it.key.price * it.value } +
+                    foodCounts.entries.sumOf { it.key.price * it.value }
+                require(current.coinBalance >= price) { "Not enough coins" }
+                pets.copy(
+                    pets = pets.pets + speciesCounts.flatMap { (species, count) ->
+                        List(count) { OwnedPet(java.util.UUID.randomUUID().toString(), species, lastDecayDate = today) }
+                    },
+                    meals = pets.meals + foodCounts.getValue(PetFood.MEAL),
+                    feasts = pets.feasts + foodCounts.getValue(PetFood.FEAST),
+                    potions = pets.potions + foodCounts.getValue(PetFood.POTION),
+                    spentCoins = pets.spentCoins + price,
+                    starterClaimed = pets.starterClaimed || speciesCounts.values.any { it > 0 },
+                )
+            }
+            "feed_meal", "feed_feast", "use_potion" -> {
+                val food = when (action) {
+                    "feed_meal" -> PetFood.MEAL
+                    "feed_feast" -> PetFood.FEAST
+                    else -> PetFood.POTION
+                }
+                require(when (food) {
+                    PetFood.MEAL -> pets.meals > 0
+                    PetFood.FEAST -> pets.feasts > 0
+                    PetFood.POTION -> pets.potions > 0
+                }) { "Buy this item first" }
+                require(pets.pets.any { it.id == item && it.alive }) { "Pet is unavailable" }
+                pets.copy(pets = pets.pets.map { if (it.id == item) PetRules.feed(it, food, today) else it },
+                    meals = pets.meals - if (food == PetFood.MEAL) 1 else 0,
+                    feasts = pets.feasts - if (food == PetFood.FEAST) 1 else 0,
+                    potions = pets.potions - if (food == PetFood.POTION) 1 else 0)
+            }
+            "feed_batch" -> {
+                val request = org.json.JSONObject(item)
+                val id = request.getString("id")
+                val mealCount = request.getInt("MEAL")
+                val feastCount = request.getInt("FEAST")
+                val potionCount = request.getInt("POTION")
+                require(request.length() == 4 && listOf(mealCount, feastCount, potionCount).all { it in 0..99 } &&
+                    mealCount + feastCount + potionCount > 0) { "Invalid quantity" }
+                require(mealCount <= pets.meals && feastCount <= pets.feasts && potionCount <= pets.potions) {
+                    "Buy these items first"
+                }
+                require(pets.pets.any { it.id == id && it.alive }) { "Pet is unavailable" }
+                pets.copy(
+                    pets = pets.pets.map { pet -> if (pet.id == id) {
+                        var fed = pet
+                        repeat(mealCount) { fed = PetRules.feed(fed, PetFood.MEAL, today) }
+                        repeat(feastCount) { fed = PetRules.feed(fed, PetFood.FEAST, today) }
+                        repeat(potionCount) { fed = PetRules.feed(fed, PetFood.POTION, today) }
+                        fed
+                    } else pet },
+                    meals = pets.meals - mealCount,
+                    feasts = pets.feasts - feastCount,
+                    potions = pets.potions - potionCount,
+                )
+            }
+            "rename_pet" -> {
+                val request = org.json.JSONObject(item)
+                val id = request.getString("id")
+                val name = PetRules.validName(request.getString("name"))
+                require(pets.pets.any { it.id == id && it.alive }) { "Pet is unavailable" }
+                pets.copy(pets = pets.pets.map { if (it.id == id) it.copy(name = name) else it })
+            }
+            else -> error("Unknown pet action")
+        }
+        publish(current.copy(petState = next))
     }
 
     override suspend fun save(goal: Goal, now: Instant) = mutex.withLock {

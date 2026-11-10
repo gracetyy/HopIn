@@ -7,6 +7,7 @@ import hk.hku.hopin.domain.*
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -28,7 +29,6 @@ data class MainState(
     val saving: Boolean = false,
     val openingOccurrence: Boolean = false,
     val legacy: GoalSnapshot? = null,
-    val petData: petData = petData(snapshot)
 )
 data class CheckInState(
     val occurrenceId: String = "",
@@ -54,6 +54,19 @@ class MainViewModel(
     private var refreshJob: Job? = null
     private var refreshThrough = LocalDate.now(clock)
 
+    fun petAction(action: String, item: String, onDone: (String?) -> Unit) {
+        if (mutableState.value.saving) return
+        mutableState.value = mutableState.value.copy(saving = true)
+        viewModelScope.launch {
+            try {
+                repository.petAction(action, item)
+                onDone(null)
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { onDone(error.message ?: "Pet action failed") }
+            finally { mutableState.value = mutableState.value.copy(saving = false) }
+        }
+    }
+
     init {
         viewModelScope.launch {
             repository.snapshot.collect { mutableState.value = mutableState.value.copy(snapshot = it) }
@@ -67,8 +80,10 @@ class MainViewModel(
                 delay(1_000)
                 val now = clock.instant()
                 val previousDate = mutableState.value.now.atZone(clock.zone).toLocalDate()
+                val previousUtcDate = mutableState.value.now.atZone(ZoneOffset.UTC).toLocalDate()
                 mutableState.value = mutableState.value.copy(now = now)
-                if (now.atZone(clock.zone).toLocalDate() != previousDate) refresh()
+                if (now.atZone(clock.zone).toLocalDate() != previousDate ||
+                    now.atZone(ZoneOffset.UTC).toLocalDate() != previousUtcDate) refresh()
             }
         }
     }

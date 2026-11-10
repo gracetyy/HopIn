@@ -1,6 +1,8 @@
 package hk.hku.hopin.data
 
 import hk.hku.hopin.BuildConfig
+import hk.hku.hopin.domain.OwnedPet
+import hk.hku.hopin.domain.PetSpecies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -23,7 +25,12 @@ data class FriendGoal(
     val categoryIcon: String = "star",
     val categoryColor: Long = 0xFF806091,
 )
-data class FriendCard(val userId: String, val username: String, val displayName: String, val pets: List<String>, val goals: List<FriendGoal>)
+data class FriendPet(val name: String, val species: PetSpecies?, val level: Int, val stage: Int) {
+    companion object {
+        fun fromOwned(pet: OwnedPet) = FriendPet(pet.name, pet.species, pet.level, pet.evolution)
+    }
+}
+data class FriendCard(val userId: String, val username: String, val displayName: String, val pets: List<FriendPet>, val goals: List<FriendGoal>)
 data class FriendRequest(val id: String, val username: String, val incoming: Boolean)
 data class FriendsData(val friends: List<FriendCard> = emptyList(), val incoming: List<FriendRequest> = emptyList(), val outgoing: List<FriendRequest> = emptyList())
 
@@ -42,7 +49,7 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
                     it.optLong("category_color", 0xFF806091))
             }
             FriendCard(row.optString("user_id"), row.optString("username"), row.optString("display_name"),
-                public.optJSONArray("pets").strings(), goals)
+                (public.optJSONArray("pet_details") ?: public.optJSONArray("pets")).pets(), goals)
         }
         val requests = value.optJSONArray("requests").objects()
         return FriendsData(friends,
@@ -57,7 +64,7 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
         rpc("hopin_respond_friend_request", JSONObject().put("request_id", id).put("accept_request", accept))
     }
 
-    suspend fun publish(displayName: String, pets: List<String>, goals: List<FriendGoal>) {
+    suspend fun publish(displayName: String, pets: List<FriendPet>, goals: List<FriendGoal>) {
         val goalJson = JSONArray().also { array -> goals.forEach { goal ->
             array.put(JSONObject().put("title", goal.title).put("category", goal.category)
                 .put("time", goal.time).put("weekdays", goal.weekdays).put("start_date", goal.startDate)
@@ -66,7 +73,11 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
                 .put("category_color", goal.categoryColor))
         } }
         rpc("hopin_publish_friend_data", JSONObject().put("public_data", JSONObject()
-            .put("display_name", displayName).put("pets", JSONArray(pets)).put("goals", goalJson)))
+            .put("display_name", displayName).put("pets", JSONArray(pets.map { it.name }))
+            .put("pet_details", JSONArray(pets.map { pet ->
+                JSONObject().put("name", pet.name).put("species", pet.species?.name ?: "")
+                    .put("level", pet.level).put("stage", pet.stage)
+            })).put("goals", goalJson)))
     }
 
     private suspend fun rpc(name: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -84,5 +95,20 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
     }
 
     private fun JSONArray?.objects(): List<JSONObject> = this?.let { array -> (0 until array.length()).map { array.getJSONObject(it) } }.orEmpty()
-    private fun JSONArray?.strings(): List<String> = this?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty()
+    private fun JSONArray?.pets(): List<FriendPet> = this?.let { array ->
+        (0 until array.length()).mapNotNull { index ->
+            when (val value = array.opt(index)) {
+                is JSONObject -> {
+                    val species = runCatching { PetSpecies.valueOf(value.optString("species")) }.getOrNull()
+                    FriendPet(value.optString("name").ifBlank { species?.title ?: "Pet" }, species,
+                        value.optInt("level", 1).coerceAtLeast(1), value.optInt("stage", 1).coerceIn(1, 3))
+                }
+                is String -> {
+                    val species = PetSpecies.entries.firstOrNull { it.title.equals(value, ignoreCase = true) }
+                    FriendPet(value, species, 1, 1)
+                }
+                else -> null
+            }
+        }
+    }.orEmpty()
 }
