@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -38,15 +39,18 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 @Composable
 fun FriendProfileRoute(auth: AuthRepository, friendId: String, onBack: () -> Unit, onGoals: () -> Unit, onPets: () -> Unit) {
-    FriendRoute(auth, friendId) { friend -> FriendProfileScreen(friend, onBack, onGoals, onPets) }
+    val repository = remember(auth) { FriendsRepository(auth) }
+    FriendRoute(repository, friendId) { friend -> FriendProfileScreen(repository, friend, onBack, onGoals, onPets) }
 }
 
 @Composable
 fun FriendGoalsRoute(auth: AuthRepository, friendId: String, onBack: () -> Unit) {
-    FriendRoute(auth, friendId) { friend ->
+    val repository = remember(auth) { FriendsRepository(auth) }
+    FriendRoute(repository, friendId) { friend ->
         val snapshot = remember(friend) { friend.readOnlySnapshot() }
         Column(Modifier.fillMaxSize()) {
             IconButton(onClick = onBack, modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
@@ -61,20 +65,21 @@ fun FriendGoalsRoute(auth: AuthRepository, friendId: String, onBack: () -> Unit)
 
 @Composable
 fun FriendPetsRoute(auth: AuthRepository, friendId: String, onBack: () -> Unit) {
-    FriendRoute(auth, friendId) { friend -> FriendPetScreen(friend, onBack) }
+    val repository = remember(auth) { FriendsRepository(auth) }
+    FriendRoute(repository, friendId) { friend -> FriendPetScreen(friend, onBack) }
 }
 
 @Composable
-private fun FriendRoute(auth: AuthRepository, friendId: String, content: @Composable (FriendCard) -> Unit) {
-    val repository = remember(auth) { FriendsRepository(auth) }
+private fun FriendRoute(repository: FriendsRepository, friendId: String, content: @Composable (FriendCard) -> Unit) {
+    val context = LocalContext.current
     var friend by remember(friendId) { mutableStateOf<FriendCard?>(null) }
     var error by remember(friendId) { mutableStateOf<String?>(null) }
     LaunchedEffect(repository, friendId) {
         try {
             friend = repository.load().friends.firstOrNull { it.userId == friendId }
-            if (friend == null) error = "This user is no longer in your friends list."
+            if (friend == null) error = context.getString(R.string.friends_missing)
         }
-        catch (failure: Exception) { error = failure.message ?: "Could not load friend." }
+        catch (failure: Exception) { error = friendsError(context, failure, R.string.friends_load_friend_failed) }
     }
     when {
         friend != null -> content(friend!!)
@@ -84,8 +89,11 @@ private fun FriendRoute(auth: AuthRepository, friendId: String, content: @Compos
 }
 
 @Composable
-private fun FriendProfileScreen(friend: FriendCard, onBack: () -> Unit, onGoals: () -> Unit, onPets: () -> Unit) {
+private fun FriendProfileScreen(repository: FriendsRepository, friend: FriendCard, onBack: () -> Unit, onGoals: () -> Unit, onPets: () -> Unit) {
     val displayName = friend.displayName.ifBlank { friend.username }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var message by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageHeading(stringResource(R.string.friends_profile), onBack = onBack)
         Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp)) {
@@ -98,6 +106,32 @@ private fun FriendProfileScreen(friend: FriendCard, onBack: () -> Unit, onGoals:
                     }
                 }
                 Text(stringResource(R.string.friends_profile_intro), color = MutedPurple)
+                TextButton(onClick = {
+                    scope.launch {
+                        try {
+                            repository.removeFriend(friend.userId)
+                            onBack()
+                        } catch (error: Exception) {
+                            message = friendsError(context, error, R.string.friends_update_failed)
+                        }
+                    }
+                }) { Text(stringResource(R.string.friends_remove)) }
+                if (message != null) Text(message.orEmpty(), color = MaterialTheme.colorScheme.error)
+            }
+        }
+        if (friend.goals.isNotEmpty()) {
+            Text(stringResource(R.string.friends_status_title), style = MaterialTheme.typography.titleLarge)
+            friend.goals.forEach { goal ->
+                Card(shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(goal.title.ifBlank { stringResource(R.string.goals) }, style = MaterialTheme.typography.titleMedium)
+                        Text(goal.time, color = MutedPurple)
+                        if (goal.pledge.isNotBlank()) Text(stringResource(R.string.friends_pledge, goal.pledge), color = MutedPurple)
+                        if (goal.status.isNotBlank()) Text(stringResource(R.string.friends_goal_status, FriendStatusLabel(goal.status)), color = MutedPurple)
+                        Text(stringResource(R.string.friends_goal_progress, goal.progressCompleted, goal.progressScheduled), color = MutedPurple)
+                        if (goal.sharePhoto) Text(stringResource(R.string.friends_photo_shared), color = MutedPurple)
+                    }
+                }
             }
         }
         Card(shape = RoundedCornerShape(22.dp)) {
@@ -106,6 +140,15 @@ private fun FriendProfileScreen(friend: FriendCard, onBack: () -> Unit, onGoals:
         }
     }
 }
+
+@Composable
+private fun FriendStatusLabel(status: String): String = stringResource(when (status) {
+    "completed" -> R.string.friends_status_completed
+    "missed" -> R.string.friends_status_missed
+    "available" -> R.string.friends_status_available
+    "upcoming" -> R.string.friends_status_upcoming
+    else -> R.string.friends_status_unscheduled
+})
 
 @Composable
 private fun FriendProfileLink(title: Int, detail: Int, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {

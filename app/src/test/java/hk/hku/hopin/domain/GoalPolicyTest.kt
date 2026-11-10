@@ -127,7 +127,7 @@ class GoalPolicyTest {
                 occurrence,
                 location = LocationEvidence(
                     latitude = 0.0,
-                    longitude = longitudeOffsetForMeters(place.radiusMeters + 1.0),
+                    longitude = longitudeOffsetForMeters(place.radiusMeters + 3.0),
                     accuracyMeters = 1.0f,
                     measuredAt = occurrence.scheduledAt,
                 ),
@@ -181,28 +181,39 @@ class GoalPolicyTest {
     }
 
     @Test
-    fun accuracyBeyondPlaceRadiusReportsInaccurateLocation() {
-        val place = Place(
-            "Library",
-            latitude = 0.0,
-            longitude = 0.0,
-            radiusMeters = GoalDefaults.RADIUS_METERS,
-        )
+    fun accuracyLimitAcceptsPinAndRadiusPlusAccuracy() {
+        val place = Place("Library", latitude = 0.0, longitude = 0.0, radiusMeters = 100)
         val goal = testGoal(place = place)
         val occurrence = goal.occurrence(goal.startDate)
-        val evidence = validEvidence(occurrence).copy(
-            location = LocationEvidence(
-                0.0,
-                0.0,
-                place.radiusMeters.toFloat() + 1.0f,
-                occurrence.scheduledAt,
+        fun at(meters: Double, accuracy: Float) = CheckInPolicy.evaluate(
+            occurrence,
+            validEvidence(
+                occurrence,
+                location = LocationEvidence(0.0, longitudeOffsetForMeters(meters), accuracy, occurrence.scheduledAt),
             ),
         )
 
-        val eligibility = CheckInPolicy.evaluate(occurrence, evidence)
+        assertTrue(at(0.0, 0f).accepted)
+        assertTrue(at(100.0, 0f).accepted)
+        assertTrue(at(0.0, 120f).accepted)
+        assertTrue(at(0.0, 200f).accepted)
+        assertTrue(at(130.0, 40f).accepted)
+        assertTrue(at(300.0, 200f).accepted)
 
-        assertFalse(eligibility.accepted)
-        assertTrue(eligibility.issues.contains(CheckInIssue.LOCATION_INACCURATE))
+        val negative = at(0.0, -1f)
+        assertFalse(negative.accepted)
+        assertTrue(negative.issues.contains(CheckInIssue.LOCATION_INACCURATE))
+        assertFalse(negative.issues.contains(CheckInIssue.OUTSIDE_RADIUS))
+
+        val outside = at(150.0, 40f)
+        assertFalse(outside.accepted)
+        assertTrue(outside.issues.contains(CheckInIssue.OUTSIDE_RADIUS))
+        assertFalse(outside.issues.contains(CheckInIssue.LOCATION_INACCURATE))
+
+        val coarse = at(0.0, 201f)
+        assertFalse(coarse.accepted)
+        assertTrue(coarse.issues.contains(CheckInIssue.LOCATION_INACCURATE))
+        assertFalse(coarse.issues.contains(CheckInIssue.OUTSIDE_RADIUS))
     }
 
     @Test

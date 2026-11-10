@@ -98,6 +98,7 @@ object SnapshotJson {
         put("recurrence", goal.recurrence.name); put("interval", goal.repeatInterval)
         put("endDate", goal.endDate?.toString()); put("reminderEnabled", goal.reminderEnabled); put("reminderBefore", goal.reminderMinutesBefore)
         put("photo", goal.requirePhoto); put("ai", goal.requireAi); put("paused", goal.paused)
+        put("pledge", goal.pledge); put("sharePhoto", goal.shareCheckInPhoto)
     }
 
     internal fun readGoal(json: JSONObject): Goal {
@@ -116,6 +117,7 @@ object SnapshotJson {
             endDate = json.optString("endDate").takeIf { it.isNotBlank() && it != "null" }?.let(LocalDate::parse),
             reminderEnabled = json.optBoolean("reminderEnabled", true), reminderMinutesBefore = json.optInt("reminderBefore", json.getInt("before")),
             requirePhoto = json.getBoolean("photo"), requireAi = json.getBoolean("ai"), paused = json.getBoolean("paused"),
+            pledge = json.optString("pledge"), shareCheckInPhoto = json.optBoolean("sharePhoto", false),
         )
     }
 

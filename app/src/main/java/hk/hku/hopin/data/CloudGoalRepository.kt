@@ -5,6 +5,7 @@ import hk.hku.hopin.domain.*
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,17 +72,28 @@ class CloudGoalRepository(
         } catch (_: Exception) { state.value.petState.copy(serviceReady = false) }
         state.value = SnapshotJson.decode(result).copy(petState = pets)
         loadedState.value = true
-        try {
-            FriendsRepository(auth).publish(state.value.displayName,
-                state.value.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
-                state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
-                    goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
-                    goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (_: Exception) {
-            // Friend sharing must not make a successful personal cloud sync fail.
-        }
+        try { publishFriends() } catch (error: kotlinx.coroutines.CancellationException) { throw error } catch (_: Exception) {}
+    }
+
+    private suspend fun publishFriends() {
+        FriendsRepository(auth).publish(
+            state.value.displayName,
+            state.value.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
+            friendGoals(state.value.goals, state.value.occurrences, state.value.completions, LocalDate.now(ZoneId.systemDefault()), Instant.now()),
+        )
+    }
+
+    private suspend fun saveStreak() {
+        val record = DailyStreak.record(
+            state.value.goals,
+            state.value.completions.map { it.occurrence.id }.toSet(),
+            LocalDate.now(ZoneId.systemDefault()),
+        )
+        request("/rest/v1/rpc/hopin_save_daily_streak", JSONObject()
+            .put("streak_count", record.count)
+            .put("coupons", record.coupons)
+            .put("last_closed_date", record.lastClosedDate?.toString() ?: JSONObject.NULL)
+            .put("coupon_week", record.couponWeek?.toString() ?: JSONObject.NULL))
     }
 
     override suspend fun refresh(now: Instant, through: LocalDate) = mutex.withLock {
@@ -137,13 +149,7 @@ class CloudGoalRepository(
         val pets = petRequest(action, item)
         requireSession()
         state.value = state.value.copy(petState = pets)
-        try {
-            FriendsRepository(auth).publish(state.value.displayName,
-                pets.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
-                state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
-                    goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
-                    goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })
-        } catch (error: kotlinx.coroutines.CancellationException) { throw error }
+        try { publishFriends() } catch (error: kotlinx.coroutines.CancellationException) { throw error }
         catch (_: Exception) { /* Personal purchase succeeded even if friend sharing failed. */ }
     }
 
@@ -173,6 +179,12 @@ class CloudGoalRepository(
         // Publish an accepted reward even if the following refresh is temporarily unavailable.
         requireSession()
         state.value = state.value.copy(completions = state.value.completions.filterNot { it.occurrence.id == occurrenceId } + completion)
+        try {
+            saveStreak()
+            publishFriends()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (_: Exception) {}
         CompletionResult.Accepted(completion, result.getBoolean("alreadyCompleted"))
     }
 

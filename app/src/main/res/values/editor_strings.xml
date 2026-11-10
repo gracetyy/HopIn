@@ -6,6 +6,9 @@
     <string name="editor_repeat">Repeat</string>
     <string name="editor_once">One time</string>
     <string name="editor_photo">Require photo check-in</string>
+    <string name="editor_share_photo">Share check-in photo</string>
+    <string name="editor_pledge">Pledge</string>
+    <string name="editor_pledge_hint">A short note for this goal</string>
     <string name="editor_ai">Use AI photo verification</string>
     <string name="editor_help">More information</string>
     <string name="editor_done">Done</string>

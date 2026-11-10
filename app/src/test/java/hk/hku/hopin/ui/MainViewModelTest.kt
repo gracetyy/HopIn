@@ -172,7 +172,7 @@ class MainViewModelTest {
     }
 
     @Test
-    fun goalRadiusIsUsedForCheckInLocationAndPickerUsesGeneralAccuracy() = runViewModelTest {
+    fun checkInLocationUsesAccuracyLimitAndPickerUsesGeneralAccuracy() = runViewModelTest {
         val requested = mutableListOf<Int>()
         val target = goal().let { it.copy(place = it.place.copy(radiusMeters = 20)) }
         val viewModel = createViewModel(repository(target), RecordingPhotoVerifier(), LocationSource { accuracy ->
@@ -182,7 +182,7 @@ class MainViewModelTest {
         runCurrent()
         locate(viewModel, occurrence(viewModel))
         viewModel.currentLocation()
-        assertEquals(listOf(20, hk.hku.hopin.domain.GoalDefaults.RADIUS_METERS), requested)
+        assertEquals(listOf(hk.hku.hopin.domain.CheckInPolicy.ACCURACY_LIMIT_METERS, hk.hku.hopin.domain.GoalDefaults.RADIUS_METERS), requested)
     }
 
     @Test

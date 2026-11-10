@@ -60,6 +60,8 @@ data class Goal(
     val endDate: LocalDate? = null,
     val reminderEnabled: Boolean = true,
     val reminderMinutesBefore: Int = minutesBefore,
+    val pledge: String = "",
+    val shareCheckInPhoto: Boolean = false,
 ) {
     init {
         require(title.isNotBlank())
@@ -173,6 +175,8 @@ data class Eligibility(val issues: List<CheckInIssue>, val distanceMeters: Doubl
 }
 
 object CheckInPolicy {
+    const val ACCURACY_LIMIT_METERS = 200
+
     fun evaluate(occurrence: Occurrence, evidence: CheckInEvidence): Eligibility {
         val issues = mutableListOf<CheckInIssue>()
         if (evidence.capturedAt.isBefore(occurrence.opensAt)) issues += CheckInIssue.TOO_EARLY
@@ -187,9 +191,9 @@ object CheckInPolicy {
             issues += CheckInIssue.LOCATION_INACCURATE
         } else {
             if (location.measuredAt.isAfter(evidence.capturedAt)) issues += CheckInIssue.LOCATION_STALE
-            if (location.accuracyMeters > occurrence.goal.place.radiusMeters) issues += CheckInIssue.LOCATION_INACCURATE
             distance = occurrence.goal.place.distanceMeters(location.latitude, location.longitude)
-            if (distance > occurrence.goal.place.radiusMeters) issues += CheckInIssue.OUTSIDE_RADIUS
+            if (location.accuracyMeters > ACCURACY_LIMIT_METERS) issues += CheckInIssue.LOCATION_INACCURATE
+            else if (distance > occurrence.goal.place.radiusMeters + location.accuracyMeters) issues += CheckInIssue.OUTSIDE_RADIUS
         }
         if (occurrence.goal.requirePhoto && evidence.photoPath.isNullOrBlank()) issues += CheckInIssue.PHOTO_REQUIRED
         if (occurrence.goal.requireAi) when (evidence.photoVerdict) {

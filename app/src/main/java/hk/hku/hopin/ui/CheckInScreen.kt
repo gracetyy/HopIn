@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -114,6 +115,16 @@ fun CheckInScreen(occurrence: Occurrence?, state: MainState, checkIn: CheckInSta
                             null, Modifier.size(30.dp), tint = if (success) GoodGreen else ActiveGold)
                     }
                     Text(stringResource(if (success || hasProblem) R.string.checkin_visual_result else R.string.check_in), fontSize = 23.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    if (!success && !closed) {
+                        FilledIconButton(
+                            onClick = onLocate,
+                            enabled = !busy,
+                            modifier = Modifier.size(40.dp).border(1.dp, SoftPurple, CircleShape),
+                            colors = IconButtonDefaults.filledIconButtonColors(containerColor = Color.White, contentColor = Plum),
+                        ) {
+                            Icon(Icons.Rounded.MyLocation, stringResource(R.string.current_location))
+                        }
+                    }
                     Box {
                         IconButton(onClick = { actionsOpen = true }) { Icon(Icons.Rounded.MoreVert, stringResource(R.string.checkin_visual_actions)) }
                         DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {

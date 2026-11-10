@@ -11,7 +11,13 @@ Open this folder in Android Studio and run the `app` configuration on an Android
 .\gradlew.bat :app:testDebugUnitTest
 ```
 
-The local workspace starts with sample goals and saves changes on the device. Add a goal, enter a place or use the current location, choose a time and repeat days, then check in during its allowed window. Camera capture is required only when enabled for that goal.
+The local workspace starts with sample goals. A signed-in user stores goals and check-ins in Supabase. Add a goal, enter a place or use the current location, choose a time and repeat days, then check in during its allowed window. Camera capture is required only when enabled for that goal.
+
+A check-in fix is accepted when its accuracy is from 0 m through 200 m and the distance is less than or equal to the goal radius plus that accuracy. Accuracy above 200 m is rejected. The check-in card has a round locate button. It requests the current location again and leaves the user on the check-in screen.
+
+Home shows the day streak beside the fire icon. The streak increases only when every goal scheduled for that local day is complete. A day with no scheduled goals leaves the streak unchanged. Each local week, starting on Monday, grants one waiver coupon. The app uses one coupon when a scheduled day would otherwise reset the streak.
+
+A goal can carry a short pledge. The check-in photo share switch defaults to off. Friends can see that choice. The photo file stays in the owner's check-in storage.
 
 ## Supabase login setup
 
@@ -28,7 +34,13 @@ Run `supabase/setup_auth.sql` in the SQL Editor **after** creating the `public.p
 
 Run `supabase/enable_username_edit.sql` in the Supabase SQL Editor to allow signed-in users to change their own username. The database enforces the username format and case-insensitive uniqueness; the profile tab reads this database value and shows an error if a requested username is taken. The app uses the same username for username login. Rebuild and reinstall the Android app after applying the SQL.
 
-Run `supabase/enable_friends.sql` in the SQL Editor to enable friend requests and accepted-friend sharing. Friends can see each other's goal titles, categories and schedules, plus pet names. Exact locations, check-in evidence, photos and email addresses are not included. The Friends tab uses usernames to send requests; only the recipient can accept or decline. The app refreshes the shared summary during cloud sync.
+Run `supabase/enable_friends.sql` in the SQL Editor to enable friend requests and accepted-friend sharing. Then run these migrations in order:
+
+- `supabase/migrations/20261110160000_daily_streak.sql`
+- `supabase/migrations/20261110161000_friend_groups.sql`
+- `supabase/migrations/20261111010000_checkin_accuracy.sql`
+
+Friends can see a display name, pet names, and each goal's title, category, schedule, status, progress, and pledge. A friend group holds at most 8 members. A user can create a group, join with a code, cancel an outgoing request, and remove a friend. Exact places, check-in photo files, and email addresses are not published. The Friends tab uses usernames to send requests. Only the recipient can accept or decline. The app refreshes the shared summary during cloud sync.
 
 Run `supabase/enable_pets.sql` in the SQL Editor after the goal backend's `hopin_sync` RPC exists. Re-run the whole file if an earlier pet migration is already installed; it adds the starter-choice and potion columns and replaces the pet function without deleting existing pets. Pet purchases and feeding use an authenticated, locked server transaction. The shop lets users select quantities for several pets and items and buy them in one transaction; feeding applies selected quantities to one pet in one transaction. Re-run the file after updating the app to enable these batch actions. Every new account chooses one free starter cat, dog, or rabbit; that choice cannot be repeated, even if all pets die. Each verified goal completion earns 1 coin. Each additional cat, dog, or rabbit costs 5 coins. A meal costs 1 coin and restores 25 hunger plus 4 XP; a feast costs 2 coins and restores 50 hunger plus 10 XP; an XP potion costs 1 coin and adds 10 XP without restoring hunger. Pets start at 100 hunger, lose 20 at each elapsed UTC day, and die permanently at 0. Level 1 needs 8 XP, then each level needs 4 more XP than the previous one; pets reach new stages at levels 5 and 10. Users can buy multiple pets, including multiple of the same species. When the last living pet dies, the player has no active pet until buying another. Apply the SQL before using the new Pet tab; the app cannot save pet actions until it is installed.
 
@@ -38,19 +50,19 @@ Email login uses Supabase Auth directly. Username login uses the `supabase/funct
 
 Password recovery uses Supabase Auth's recovery email and an eight-digit code. In **Authentication → Email Templates → Reset Password**, include `{{ .Token }}` so the email contains the code the app asks for. This is separate from the Confirm signup template. The app verifies the recovery code before changing the password and handles Supabase's `same_password` rejection. The login screen also provides the same device-language, English, and Traditional Chinese choices as the signed-in workspace.
 
-After sign-in, goals and check-ins still use local device storage, now in a separate file for each user ID. Existing pre-login data in `goals.json` is left untouched. Cloud synchronization is a later feature.
+After sign-in, HopInApplication stores that user's goals and check-ins in Supabase through CloudGoalRepository. Pre-login data in `goals.json` stays on the device until the user imports it.
 
 The workspace menu on Home switches between English, Traditional Chinese and the device language.
 
 ## Structure
 
-- `domain`: schedules, check-in rules and repository/service interfaces.
-- `data`: persistent local repository and verification-service adapter.
+- `domain`: schedules, check-in rules, the daily streak, and repository interfaces.
+- `data`: cloud goal storage, the legacy import, friends, and the verification-service adapter.
 - `platform`: device location and private camera destinations.
 - `ui`: Compose navigation, screens, components and shared theme.
 - `verification-worker`: Cloudflare Workers AI endpoint and isolated model adapter.
 
-`HopInApplication` wires dependencies. Replace its `GoalRepository` implementation when connecting Supabase. Goal radius and window defaults live in `GoalDefaults.kt` and remain editable per goal. The pet screen is the integration point for the rewards/pet feature.
+`HopInApplication` wires `CloudGoalRepository` for a signed-in user. Goal radius and window defaults live in `GoalDefaults.kt` and remain editable per goal. The pet screen is the integration point for the rewards/pet feature.
 
 ## Photo verification
 

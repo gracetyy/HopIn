@@ -182,13 +182,12 @@ class MainViewModel(
     }
 
     fun locate(id: String, completeWhenReady: Boolean = false) {
-        val requiredAccuracy = state.value.snapshot.occurrences.firstOrNull { it.id == id }?.goal?.place?.radiusMeters
-            ?: return failCheckIn(AppError.MISSING)
+        if (state.value.snapshot.occurrences.none { it.id == id }) return failCheckIn(AppError.MISSING)
         checkJob?.cancel()
         mutableCheckIn.value = CheckInState(id, CheckInPhase.LOCATING)
         checkJob = viewModelScope.launch {
             try {
-                val location = locationSource.current(requiredAccuracy)
+                val location = locationSource.current(CheckInPolicy.ACCURACY_LIMIT_METERS)
                 val evidence = CheckInEvidence(clock.instant(), location)
                 rememberEvidence(id, evidence)
                 mutableCheckIn.value = CheckInState(id, CheckInPhase.READY, evidence)

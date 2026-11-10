@@ -12,6 +12,7 @@
     <string name="week">週</string>
     <string name="month">月</string>
     <string name="goals_today">今天的目標</string>
+    <string name="streak_days">連續天數</string>
     <string name="time_left">%1$d時 %2$d分</string>
     <string name="opens_later">%1$s 開始</string>
     <plurals name="checkins_count"><item quantity="other">%1$d 次打卡</item></plurals>

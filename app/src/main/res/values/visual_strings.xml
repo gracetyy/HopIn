@@ -12,6 +12,7 @@
     <string name="week">Week</string>
     <string name="month">Month</string>
     <string name="goals_today">goals today</string>
+    <string name="streak_days">day streak</string>
     <string name="time_left">%1$dh %2$dm</string>
     <string name="opens_later">Opens %1$s</string>
     <plurals name="checkins_count"><item quantity="one">%1$d check-in</item><item quantity="other">%1$d check-ins</item></plurals>

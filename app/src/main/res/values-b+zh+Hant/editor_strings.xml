@@ -6,6 +6,9 @@
     <string name="editor_repeat">重複</string>
     <string name="editor_once">單次</string>
     <string name="editor_photo">打卡時需拍照</string>
+    <string name="editor_share_photo">分享打卡照片</string>
+    <string name="editor_pledge">承諾</string>
+    <string name="editor_pledge_hint">為這個目標寫一句短語</string>
     <string name="editor_ai">使用 AI 驗證照片</string>
     <string name="editor_help">更多資訊</string>
     <string name="editor_done">完成</string>

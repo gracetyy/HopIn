@@ -25,7 +25,8 @@ class JsonSnapshotStoreTest {
         try {
             val category = GoalCategory("custom", "Music", "heart")
             val place = Place("Studio", 22.3, 114.1, 100)
-            val goal = Goal("goal", "Practice", category, place, LocalDate.parse("2026-01-01"), LocalTime.of(9, 0), ZoneOffset.UTC)
+            val goal = Goal("goal", "Practice", category, place, LocalDate.parse("2026-01-01"), LocalTime.of(9, 0), ZoneOffset.UTC,
+                pledge = "Show up", shareCheckInPhoto = true)
             val occurrence = goal.occurrence(goal.startDate)
             val expected = GoalSnapshot(goals = listOf(goal), categories = listOf(category),
                 savedPlaces = listOf(SavedPlace("studio", place)), displayName = "Grace",

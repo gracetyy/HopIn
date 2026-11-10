@@ -36,6 +36,9 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
     val today = state.now.atZone(ZoneId.systemDefault()).toLocalDate()
     val goals = state.snapshot.calendarOccurrences(today, today)
     val done = goals.count { state.snapshot.isCompleted(it.id) }
+    val streak = remember(state.snapshot.goals, state.snapshot.completions, today) {
+        DailyStreak.record(state.snapshot.goals, state.snapshot.completions.map { it.occurrence.id }.toSet(), today).count
+    }
     val next = goals.firstOrNull { it.status(state.now, state.snapshot.isCompleted(it.id)) == OccurrenceStatus.AVAILABLE }
         ?: goals.firstOrNull { it.status(state.now, state.snapshot.isCompleted(it.id)) == OccurrenceStatus.UPCOMING }
     val recent = state.snapshot.completions.maxByOrNull { it.evidence.capturedAt }
@@ -118,8 +121,8 @@ fun HomeScreen(state: MainState, onGoal: (Occurrence) -> Unit, onAdd: () -> Unit
                     Box(Modifier.width(1.dp).height(36.dp).background(SoftPurple))
                     Icon(Icons.Rounded.LocalFireDepartment, null, Modifier.size(32.dp).clickable(onClick = onGoals), tint = ActiveGold)
                     Column(Modifier.clickable(onClick = onGoals)) {
-                        Text("$done/${goals.size}", fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                        Text(stringResource(R.string.goals_today), color = MutedPurple)
+                        Text(streak.toString(), fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                        Text(stringResource(R.string.streak_days), color = MutedPurple)
                     }
                 }
             }

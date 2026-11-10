@@ -78,9 +78,12 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
     var after by rememberSaveable { mutableStateOf((goal?.minutesAfter ?: GoalDefaults.MINUTES_AFTER).toString()) }
     var photo by rememberSaveable { mutableStateOf(goal?.requirePhoto ?: false) }
     var ai by rememberSaveable { mutableStateOf(goal?.requireAi ?: false) }
+    var sharePhoto by rememberSaveable { mutableStateOf(goal?.shareCheckInPhoto ?: false) }
+    var pledge by rememberSaveable { mutableStateOf(goal?.pledge.orEmpty()) }
     var customReminder by rememberSaveable { mutableStateOf((goal?.reminderMinutesBefore ?: GoalDefaults.MINUTES_BEFORE) !in listOf(0, 5, 15, 30, 60, 1440)) }
     var formError by rememberSaveable { mutableStateOf(false) }
     val nameLabel = stringResource(R.string.goal_name)
+    val pledgeLabel = stringResource(R.string.editor_pledge)
     val date = LocalDate.parse(dateText)
     val time = LocalTime.parse(timeText)
 
@@ -88,7 +91,7 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
     var help by remember { mutableStateOf<Int?>(null) }
     fun fields() = listOf(title, categoryId, placeName, latitude, longitude, radius, dateText, timeText,
         recurrenceName, repeatInterval, endDateText, reminderEnabled.toString(), reminderBefore, daysMask.toString(),
-        before, after, photo.toString(), ai.toString(), newCategoryName, newCategoryIcon, newCategoryColor.toString())
+        before, after, photo.toString(), ai.toString(), sharePhoto.toString(), pledge, newCategoryName, newCategoryIcon, newCategoryColor.toString())
     val initialFields = rememberSaveable { fields() }
     var dialogFields by remember { mutableStateOf<List<String>?>(null) }
     var confirmDiscard by remember { mutableStateOf(false) }
@@ -98,7 +101,8 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
         radius = values[5]; dateText = values[6]; timeText = values[7]; recurrenceName = values[8]; repeatInterval = values[9]
         endDateText = values[10]; reminderEnabled = values[11].toBoolean(); reminderBefore = values[12]; customReminder = reminderBefore.toIntOrNull() !in listOf(0, 5, 15, 30, 60, 1440); daysMask = values[13].toInt()
         before = values[14]; after = values[15]; photo = values[16].toBoolean(); ai = values[17].toBoolean()
-        newCategoryName = values[18]; newCategoryIcon = values[19]; newCategoryColor = values[20].toLong()
+        sharePhoto = values[18].toBoolean(); pledge = values[19]
+        newCategoryName = values[20]; newCategoryIcon = values[21]; newCategoryColor = values[22].toLong()
     }
     fun openDialog(value: String) { dialogFields = fields(); if (value == "category") creatingCategory = categoryId == newCategoryId; dialog = value }
     fun closeDialog() {
@@ -130,6 +134,21 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                                 textStyle = MaterialTheme.typography.bodyLarge.copy(color = Plum, fontSize = 16.sp, fontWeight = FontWeight.Bold),
                                 decorationBox = { inner ->
                                     if (title.isEmpty()) Text(stringResource(R.string.goal_hint), color = MutedPurple, fontSize = 16.sp)
+                                    inner()
+                                })
+                        }
+                    }
+                }
+                Surface(shape = RoundedCornerShape(12.dp), border = BorderStroke(1.dp, SoftPurple), color = Color.White) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Rounded.Edit, null, Modifier.size(24.dp), tint = MutedPurple)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.editor_pledge), color = MutedPurple, fontSize = 11.sp)
+                            BasicTextField(pledge, { pledge = it; formError = false }, Modifier.fillMaxWidth().semantics { contentDescription = pledgeLabel }, singleLine = true,
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Plum, fontSize = 16.sp),
+                                decorationBox = { inner ->
+                                    if (pledge.isEmpty()) Text(stringResource(R.string.editor_pledge_hint), color = MutedPurple, fontSize = 16.sp)
                                     inner()
                                 })
                         }
@@ -172,6 +191,9 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                         HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = SoftPurple)
                         EditorSwitch(stringResource(R.string.editor_ai), ai, Icons.Rounded.AutoAwesome, enabled = photo,
                             onHelp = { help = R.string.ai_description }) { ai = it }
+                        HorizontalDivider(Modifier.padding(horizontal = 10.dp), color = SoftPurple)
+                        EditorSwitch(stringResource(R.string.editor_share_photo), sharePhoto, Icons.Rounded.Photo,
+                            onHelp = { help = R.string.photo_description }) { sharePhoto = it }
                     }
                 }
                 if (formError) Notice(stringResource(R.string.form_error), error = true)
@@ -184,7 +206,8 @@ fun GoalEditorScreen(goal: Goal?, state: MainState, onBack: () -> Unit, onSave: 
                         goal?.zoneId ?: ZoneId.systemDefault(),
                         if (recurrence == Recurrence.WEEKLY) DayOfWeek.entries.filter { daysMask and (1 shl it.ordinal) != 0 }.toSet() else emptySet(),
                         before.toInt(), after.toInt(), photo, ai, goal?.paused ?: false, recurrence, repeatInterval.toInt(),
-                        endDateText.takeIf { it.isNotBlank() }?.let(LocalDate::parse), reminderEnabled, reminderBefore.toInt())
+                        endDateText.takeIf { it.isNotBlank() }?.let(LocalDate::parse), reminderEnabled, reminderBefore.toInt(),
+                        pledge.trim(), sharePhoto)
                 }
                 result.onSuccess(onSave).onFailure { formError = true }
                 }, enabled = !state.saving, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
