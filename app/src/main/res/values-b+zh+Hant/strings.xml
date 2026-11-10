@@ -150,12 +150,14 @@
     <string name="fedToday">今天已餵</string>
     <string name="notFedToday">今天未餵</string>
     <string name="buy">購買</string>
+    <string name="Exp">經驗值 = %1$d. 等級 = %2$d.</string>
+    <string name="customize">打扮</string>
     <string name="normalFeed">正常飼料</string>
     <string name="buffedFeed">超級飼料</string>
     <string name="streakWaiver">豁免券</string>
-    <string name="hat">帽子</string>
-    <string name="shirt">襯衫</string>
-    <string name="boots">靴子</string>
+    <string name="dogOutfit">狗狗服裝</string>
+    <string name="catOutfit">貓貓服裝</string>
+    <string name="rabbitOutfit">兔兔服裝</string>
     <string name="doggo">狗狗拼圖</string>
     <string name="rabbit">兔兔拼圖</string>
     <string name="notYetFed">沒餵飼</string>

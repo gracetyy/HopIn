@@ -66,11 +66,11 @@ fun PetShopFlowContainer(state: MainState) {
 
 @Composable
 fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
-    //val scope = rememberCoroutineScope()
     val balance: Int = state.petData.c.balance
     var currentViewingPetID: Int = 0;
     var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
     var xp = remember { mutableStateOf(state.petData.currentlyOwnedPets[0].exp) }
+    var level = remember {mutableStateOf(state.petData.currentlyOwnedPets[0].lvl)}
     var hp = remember {mutableStateOf(4-state.petData.currentlyOwnedPets[0].state)}
     var feed = remember{mutableStateOf(state.petData.c.normalFeed)}
     var buffedFeed = remember{mutableStateOf(state.petData.c.buffFeed)}
@@ -196,9 +196,8 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                 tonalElevation = 2.dp
             ) {
                 Text(
-                    text = xp.value.toString(),
-                    modifier = Modifier.padding(16.dp),
-                    style = MaterialTheme.typography.titleMedium
+
+                    text = stringResource(R.string.Exp, state.petData.currentlyOwnedPets[currentViewingPetID].exp, state.petData.currentlyOwnedPets[currentViewingPetID].lvl)
                 )
             }
 
@@ -270,6 +269,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                             //send message No Pet Feed!
                         }
                         else if (checkFeed == 1){
+
                             //send message Pet already Fed!
                         }
                         petFeed(true)
@@ -299,7 +299,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                         .width(80.dp)
                         .height(36.dp)
                 ) {
-                    Text(stringResource(R.string.buy))
+                    Text(stringResource(R.string.customize))
                 }
 
             }
@@ -328,13 +328,13 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
         R.string.normalFeed,
         R.string.buffedFeed,
         R.string.streakWaiver,
-        R.string.hat,
-        R.string.shirt,
-        R.string.boots,
+        R.string.catOutfit,
+        R.string.dogOutfit,
+        R.string.rabbitOutfit,
         R.string.doggo,
         R.string.rabbit
     )
-    val balance: Int = state.petData.c.balance
+    var balance by remember { mutableIntStateOf(state.petData.c.balance) }
 
     Column(
         modifier = Modifier

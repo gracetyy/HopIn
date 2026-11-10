@@ -4,7 +4,7 @@ import hk.hku.hopin.R
 
 
 open class petData(val snapshot: GoalSnapshot){
-    val cos = Cosmetics()
+
     val c = Coins(snapshot)
 
     val s = Streak(c)
@@ -13,7 +13,7 @@ open class petData(val snapshot: GoalSnapshot){
     val rabbit: Pet = Pet(s,c, "Rabbit", 2)
     val petSum = arrayOf<Pet>(cat, dog, rabbit)
     val currentlyOwnedPets = mutableListOf<Pet>(cat)
-    val sh = Shop(c, s, petSum, cos)
+    val sh = Shop(c, s, petSum)
 
     fun addPet(id: Int) {
         if (id == 1) currentlyOwnedPets.add(dog)
@@ -48,18 +48,11 @@ open class Streak(val c: Coins){
     }
 }
 
-open class Cosmetics(){
-    var hat = 0
-    var shirt = 0
-    var shoes = 0
-}
-
 open class Coins(val snapshot: GoalSnapshot){
     var expense: Int = 0
     val balance: Int get() {
         return snapshot.coinBalance - expense
     }
-    //var balance = snapshot.coinBalance
     var normalFeed = 0
     var buffFeed = 0
 
@@ -160,7 +153,7 @@ open class Pet(val s: Streak, val c: Coins, var name: String, var id: Int) {
     }
 }
 
-open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>, val cos: Cosmetics){
+open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
 
     private val itemList = mutableListOf<item>()
     inner class item(val itemID: Int, val price: Int, var limit: Int) {
