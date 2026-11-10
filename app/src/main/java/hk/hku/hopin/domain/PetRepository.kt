@@ -2,10 +2,33 @@ package hk.hku.hopin.domain
 
 import hk.hku.hopin.R
 
+data class PetProgression(
+    val state: Int = 0,
+    val fed: Boolean = false,
+    val exp: Int = 0,
+    val lvl: Int = 0,
+    val obtained: Boolean = false,
+    val puzzlePiece: Int = 0,
+    val cosUnlocked: Boolean = false,
+    val cosEnabled: Boolean = false,
+)
 
-open class petData(val snapshot: GoalSnapshot){
+data class PetProgress(
+    val coinExpense: Int = -100,
+    val normalFeed: Int = 0,
+    val buffFeed: Int = 0,
+    val streakWaiver: Int = 0,
+    val streak: Int = 0,
+    val doneToday: Boolean = false,
+    val ownedPetIds: List<Int> = listOf(0),
+    val selectedPetIndex: Int = 0,
+    val pets: List<PetProgression> = List(3) { PetProgression(obtained = it == 0) },
+    val shopRemainders: List<Int> = listOf(999, 999, 1, 9, 9, 9, 9, 9),
+)
 
-    val c = Coins(snapshot)
+open class petData(val coinGain: Int){
+
+    val c = Coins(coinGain)
 
     val s = Streak(c)
     val cat: Pet = Pet(s,c, "Cat", 0)
@@ -14,6 +37,48 @@ open class petData(val snapshot: GoalSnapshot){
     val petSum = arrayOf<Pet>(cat, dog, rabbit)
     val currentlyOwnedPets = mutableListOf<Pet>(cat)
     val sh = Shop(c, s, petSum)
+    var selectedPetIndex: Int = 0
+
+    fun progress(): PetProgress = PetProgress(
+        coinExpense = c.expense,
+        normalFeed = c.normalFeed,
+        buffFeed = c.buffFeed,
+        streakWaiver = s.streakWaiver,
+        streak = s.num,
+        doneToday = s.doneToday,
+        ownedPetIds = currentlyOwnedPets.map { it.id },
+        selectedPetIndex = selectedPetIndex,
+        pets = petSum.map { pet ->
+            PetProgression(pet.state, pet.fed, pet.exp, pet.lvl, pet.obtained, pet.puzzlePiece,
+                pet.cosUnlocked, pet.cosEnabled)
+        },
+        shopRemainders = sh.getRemainders(),
+    )
+
+    fun restore(progress: PetProgress) {
+        c.expense = progress.coinExpense
+        c.normalFeed = progress.normalFeed
+        c.buffFeed = progress.buffFeed
+        s.streakWaiver = progress.streakWaiver
+        s.num = progress.streak
+        s.doneToday = progress.doneToday
+        petSum.forEachIndexed { index, pet ->
+            val saved = progress.pets.getOrNull(index) ?: return@forEachIndexed
+            pet.state = saved.state
+            pet.fed = saved.fed
+            pet.exp = saved.exp
+            pet.lvl = saved.lvl
+            pet.obtained = saved.obtained
+            pet.puzzlePiece = saved.puzzlePiece
+            pet.cosUnlocked = saved.cosUnlocked
+            pet.cosEnabled = saved.cosEnabled
+        }
+        val ownedIds = progress.ownedPetIds.filter { it in petSum.indices }.distinct().ifEmpty { listOf(0) }
+        currentlyOwnedPets.clear()
+        currentlyOwnedPets.addAll(ownedIds.map { petSum[it] })
+        selectedPetIndex = progress.selectedPetIndex.coerceIn(0, currentlyOwnedPets.lastIndex)
+        sh.restoreRemainders(progress.shopRemainders)
+    }
 
     fun addPet(id: Int) {
         if (id == 1) currentlyOwnedPets.add(dog)
@@ -48,10 +113,10 @@ open class Streak(val c: Coins){
     }
 }
 
-open class Coins(val snapshot: GoalSnapshot){
+open class Coins(var coinGain: Int){
     var expense: Int = -100
     val balance: Int get() {
-        return snapshot.coinBalance - expense
+        return coinGain - expense
     }
     var normalFeed = 0
     var buffFeed = 0
@@ -191,6 +256,14 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
         return itemList[id].curLimit
     }
 
+    fun getRemainders(): List<Int> = itemList.map { it.curLimit }
+
+    fun restoreRemainders(remainders: List<Int>) {
+        require(remainders.size == itemList.size && remainders.all { it >= 0 }) {
+            "Invalid shop inventory"
+        }
+        itemList.forEachIndexed { index, item -> item.curLimit = remainders[index] }
+    }
 
     fun buy(id: Int): Int{
         val currentState = itemList[id].checkPurchase()

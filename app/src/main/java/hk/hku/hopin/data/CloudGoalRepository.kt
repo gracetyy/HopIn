@@ -41,6 +41,19 @@ class CloudGoalRepository(
         check((auth.status.value as? AuthStatus.SignedIn)?.sessionId == sessionId) { "Account session changed" }
     }
 
+    override suspend fun loadPetProgress(): PetProgress? = withContext(Dispatchers.IO) {
+        importPreferences.getString("${userId}_pet_progress", null)?.let {
+            PetProgressJson.decode(JSONObject(it))
+        }
+    }
+
+    override suspend fun savePetProgress(progress: PetProgress) = withContext(Dispatchers.IO) {
+        val saved = importPreferences.edit()
+            .putString("${userId}_pet_progress", PetProgressJson.encode(progress).toString())
+            .commit()
+        if (!saved) throw java.io.IOException("Could not save pet progress")
+    }
+
     private suspend fun request(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
         requireSession()
         val token = auth.accessTokenFor(userId)
@@ -63,7 +76,7 @@ class CloudGoalRepository(
         loadedState.value = true
         try {
             FriendsRepository(auth).publish(state.value.displayName,
-                hk.hku.hopin.domain.petData(state.value).currentlyOwnedPets.map { it.name },
+                hk.hku.hopin.domain.petData(state.value.coinBalance).currentlyOwnedPets.map { it.name },
                 state.value.goals.map { goal -> FriendGoal(goal.title, goal.category.name, goal.time.toString(),
                     goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
                     goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) })

@@ -41,7 +41,7 @@ fun FriendsScreen(auth: AuthRepository, ownSnapshot: GoalSnapshot, onFriend: (Fr
     LaunchedEffect(auth) {
         refresh()
         runCatching { repository.publish(ownSnapshot.displayName,
-            hk.hku.hopin.domain.petData(ownSnapshot).currentlyOwnedPets.map { it.name },
+            hk.hku.hopin.domain.petData(ownSnapshot.coinBalance).currentlyOwnedPets.map { it.name },
             ownSnapshot.goals.map { goal -> hk.hku.hopin.data.FriendGoal(goal.title, goal.category.name, goal.time.toString(),
                 goal.weekdays.sorted().joinToString(",") { it.name }, goal.startDate.toString(), goal.recurrence.name,
                 goal.repeatInterval, goal.paused, goal.zoneId.id, goal.category.iconKey, goal.category.colorHex) }) }

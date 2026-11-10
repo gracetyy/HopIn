@@ -1,5 +1,7 @@
 package hk.hku.hopin.ui
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 
@@ -18,6 +20,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -34,11 +37,10 @@ import androidx.navigation.compose.rememberNavController
 import kotlinx.coroutines.launch
 
 @Composable
-fun PetShopFlowContainer(state: MainState) {
+fun PetShopFlowContainer(state: MainState, onSavePetProgress: () -> Unit) {
     val flowNavController = rememberNavController()
-
-    // 💡 State Hoisting: Instantiate MainState once here so both screens share it
-    val sharedMainState = remember { MainState() }
+    val sharedMainState = state
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { onSavePetProgress() }
 
     NavHost(
         navController = flowNavController,
@@ -49,7 +51,8 @@ fun PetShopFlowContainer(state: MainState) {
         composable("pet_screen") {
             PetScreen(
                 state = sharedMainState,
-                onNavigateToShop = { flowNavController.navigate("shop_screen") }
+                onNavigateToShop = { flowNavController.navigate("shop_screen") },
+                onSavePetProgress = onSavePetProgress,
             )
         }
 
@@ -57,7 +60,8 @@ fun PetShopFlowContainer(state: MainState) {
         composable("shop_screen") {
             ShopScreen(
                 state = sharedMainState,
-                onNavigateBackToPet = { flowNavController.popBackStack() }
+                onNavigateBackToPet = { flowNavController.popBackStack() },
+                onSavePetProgress = onSavePetProgress,
                 // 💡 popBackStack() destroys the shop screen and safely returns to the existing pet screen
             )
         }
@@ -66,15 +70,25 @@ fun PetShopFlowContainer(state: MainState) {
 
 
 @Composable
-fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
+fun PetScreen(state: MainState, onNavigateToShop: () -> Unit, onSavePetProgress: () -> Unit){
     val balance: Int = state.petData.c.balance
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    var currentViewingPetID: Int = 0;
-    var fedText = remember { mutableStateOf( state.petData.currentlyOwnedPets[0].fed)}
-    var xp = remember { mutableIntStateOf(state.petData.currentlyOwnedPets[0].exp) }
-    var level = remember {mutableIntStateOf(state.petData.currentlyOwnedPets[0].lvl)}
-    var hp = remember {mutableIntStateOf(4-state.petData.currentlyOwnedPets[0].state)}
+    var currentViewingPetID by remember(state.petData) {
+        mutableIntStateOf(state.petData.selectedPetIndex)
+    }
+    var fedText = remember(state.petData, currentViewingPetID) {
+        mutableStateOf(state.petData.currentlyOwnedPets[currentViewingPetID].fed)
+    }
+    var xp = remember(state.petData, currentViewingPetID) {
+        mutableIntStateOf(state.petData.currentlyOwnedPets[currentViewingPetID].exp)
+    }
+    var level = remember(state.petData, currentViewingPetID) {
+        mutableIntStateOf(state.petData.currentlyOwnedPets[currentViewingPetID].lvl)
+    }
+    var hp = remember(state.petData, currentViewingPetID) {
+        mutableIntStateOf(4 - state.petData.currentlyOwnedPets[currentViewingPetID].state)
+    }
     var feed = remember{mutableIntStateOf(state.petData.c.normalFeed)}
     var buffedFeed = remember{mutableIntStateOf(state.petData.c.buffFeed)}
     val cosmeticsNotBought: String = stringResource(R.string.cosmeticsNotBought)
@@ -85,10 +99,13 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
     val totalPets = state.petData.currentlyOwnedPets.size
 
-    fun petImageUpdate(): Boolean{
-        //if ()
-        return true
+    DisposableEffect(state.petData) {
+        onDispose {
+            state.petData.selectedPetIndex = currentViewingPetID
+            onSavePetProgress()
+        }
     }
+
 
     fun petFeed(feedType: Boolean){
         if (!feedType) { //normal
@@ -106,16 +123,17 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
         xp.value = state.petData.currentlyOwnedPets[currentViewingPetID].exp
         level.value = state.petData.currentlyOwnedPets[currentViewingPetID].lvl
-        hp.value = 4
+        hp.value = 4 - state.petData.currentlyOwnedPets[currentViewingPetID].state
 
 
     }
 
     fun updatePet(id: Int) {
+        state.petData.selectedPetIndex = id
         fedText.value = state.petData.currentlyOwnedPets[currentViewingPetID].fed
 
         xp.value = state.petData.currentlyOwnedPets[currentViewingPetID].exp
-        hp.value = 4
+        hp.value = 4 - state.petData.currentlyOwnedPets[currentViewingPetID].state
     }
 
 
@@ -316,7 +334,6 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                             )
                                         }
 
-                                        //send message Pet already Fed!
                                     }
                                     petFeed(true)
                                 },
@@ -402,9 +419,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
 
 @Composable
-fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
+fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit, onSavePetProgress: () -> Unit) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    DisposableEffect(state.petData) {
+        onDispose { onSavePetProgress() }
+    }
 
     val shopItems = intArrayOf(
         R.string.normalFeed,

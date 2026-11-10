@@ -170,10 +170,14 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
             state.error?.let { error ->
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     Notice(stringResource(error.label()), error = true)
-                    TextButton(onClick = { if (error == AppError.LOAD) model.refresh() else model.clearError() }) { Text(stringResource(R.string.retry)) }
+                    TextButton(onClick = {
+                        if (error == AppError.LOAD) model.refresh()
+                        else if (error == AppError.PET_LOAD) model.loadPetProgress()
+                        else model.clearError()
+                    }) { Text(stringResource(R.string.retry)) }
                 }
             }
-            if (state.loading) {
+            if (state.loading || !state.petProgressLoaded) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = MutedPurple) }
             } else if (state.hasLoaded) NavHost(nav, startDestination = "home", modifier = Modifier.weight(1f)) {
                 composable("home") {
@@ -184,7 +188,7 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                     GoalsScreen(state, { openOccurrence(it.id) }, { nav.navigate("editor?goalId=${it.id}") },
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
-                composable("pet") { PetShopFlowContainer(state) }
+                composable("pet") { PetShopFlowContainer(state, model::savePetProgress) }
 
                 composable("friends") { FriendsScreen(app.auth, state.snapshot) { friend ->
                     nav.navigate("friend/${Uri.encode(friend.userId)}")

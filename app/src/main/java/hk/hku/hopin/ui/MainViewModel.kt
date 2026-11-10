@@ -17,18 +17,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.TimeoutCancellationException
 
-enum class AppError { LOAD, SAVE, LOCATION, PERMISSION, CAMERA, MISSING }
+enum class AppError { LOAD, PET_LOAD, SAVE, LOCATION, PERMISSION, CAMERA, MISSING }
 enum class CheckInPhase { IDLE, LOCATING, READY, CAPTURING, VERIFYING, SAVING, SUCCESS }
 data class MainState(
     val snapshot: GoalSnapshot = GoalSnapshot(),
     val now: Instant = Instant.now(),
     val loading: Boolean = true,
     val hasLoaded: Boolean = false,
+    val petProgressLoaded: Boolean = false,
     val error: AppError? = null,
     val saving: Boolean = false,
     val openingOccurrence: Boolean = false,
     val legacy: GoalSnapshot? = null,
-    val petData: petData = petData(snapshot)
+    val petData: petData = petData(snapshot.coinBalance)
 )
 data class CheckInState(
     val occurrenceId: String = "",
@@ -56,8 +57,13 @@ class MainViewModel(
 
     init {
         viewModelScope.launch {
-            repository.snapshot.collect { mutableState.value = mutableState.value.copy(snapshot = it) }
+            repository.snapshot.collect {
+                val current = mutableState.value
+                current.petData.c.coinGain = it.coinBalance
+                mutableState.value = current.copy(snapshot = it)
+            }
         }
+        loadPetProgress()
         refresh()
         if (repository is hk.hku.hopin.data.CloudGoalRepository) viewModelScope.launch {
             repository.legacy.collect { mutableState.value = mutableState.value.copy(legacy = it) }
@@ -69,6 +75,37 @@ class MainViewModel(
                 val previousDate = mutableState.value.now.atZone(clock.zone).toLocalDate()
                 mutableState.value = mutableState.value.copy(now = now)
                 if (now.atZone(clock.zone).toLocalDate() != previousDate) refresh()
+            }
+        }
+    }
+
+    fun loadPetProgress() {
+        viewModelScope.launch {
+            try {
+                val progress = repository.loadPetProgress()
+                val current = mutableState.value
+                val pets = current.petData
+                pets.c.coinGain = current.snapshot.coinBalance
+                progress?.let(pets::restore)
+                mutableState.value = current.copy(petData = pets, petProgressLoaded = true,
+                    error = current.error.takeUnless { it == AppError.PET_LOAD })
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(error = AppError.PET_LOAD)
+            }
+        }
+    }
+
+    fun savePetProgress() {
+        if (!state.value.petProgressLoaded) return
+        val progress = state.value.petData.progress()
+        viewModelScope.launch {
+            try {
+                repository.savePetProgress(progress)
+                mutableState.value = mutableState.value.copy(error = mutableState.value.error.takeUnless { it == AppError.SAVE })
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                mutableState.value = mutableState.value.copy(error = AppError.SAVE)
             }
         }
     }
