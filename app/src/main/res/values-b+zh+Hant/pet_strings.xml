@@ -15,7 +15,6 @@
     <string name="pet_buy_selected">購買已選物品</string>
     <string name="pet_owned">持有：%1$d</string>
     <string name="pet_feed_effect">已選：飽腹度 +%1$d · 經驗 +%2$d</string>
-    <string name="pet_feed_selected">餵食已選物品</string>
     <string name="pet_decrease_quantity">減少%1$s數量</string>
     <string name="pet_increase_quantity">增加%1$s數量</string>
     <string name="pet_starter_intro">免費選擇第一隻寵物。每個帳戶只有一次機會。</string>

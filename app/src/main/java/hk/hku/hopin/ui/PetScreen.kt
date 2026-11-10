@@ -195,8 +195,22 @@ fun PetShopFlowContainer(state: MainState, action: (String, String, (String?) ->
                                 Text(stringResource(R.string.pet_evolved, pet.evolution), color = Color(0xFF8A5B00),
                                     fontWeight = FontWeight.Bold)
                             }
-                            TextButton(onClick = { pendingName = pet.name; renameError = null; renamePet = pet }, enabled = !state.saving) {
-                                Text(stringResource(R.string.pet_rename))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pendingName = pet.name; renameError = null; renamePet = pet },
+                                    enabled = !state.saving, modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.pet_rename))
+                                }
+                                Button(onClick = {
+                                    runAction("feed_batch", JSONObject().put("id", pet.id)
+                                        .put("MEAL", mealCount).put("FEAST", feastCount)
+                                        .put("POTION", potionCount).toString()) { feedQuantities.clear() }
+                                }, enabled = feedCount > 0 && mealCount <= state.snapshot.petState.meals &&
+                                    feastCount <= state.snapshot.petState.feasts &&
+                                    potionCount <= state.snapshot.petState.potions && !state.saving,
+                                    modifier = Modifier.weight(1f)) {
+                                    Text(stringResource(R.string.pet_feed))
+                                }
                             }
                             if (pet.alive) {
                                 Text(stringResource(R.string.pet_hunger, pet.hunger))
@@ -224,15 +238,6 @@ fun PetShopFlowContainer(state: MainState, action: (String, String, (String?) ->
                             25 * mealCount + 50 * feastCount,
                             4 * mealCount + 10 * feastCount + 10 * potionCount),
                             style = MaterialTheme.typography.bodyMedium)
-                        Button(onClick = {
-                            runAction("feed_batch", JSONObject().put("id", pet.id)
-                                .put("MEAL", mealCount).put("FEAST", feastCount)
-                                .put("POTION", potionCount).toString()) { feedQuantities.clear() }
-                        }, enabled = feedCount > 0 && mealCount <= state.snapshot.petState.meals &&
-                            feastCount <= state.snapshot.petState.feasts && potionCount <= state.snapshot.petState.potions &&
-                            !state.saving, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.pet_feed_selected))
-                        }
                     }
                 }
             }

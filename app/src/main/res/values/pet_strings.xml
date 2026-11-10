@@ -15,7 +15,6 @@
     <string name="pet_buy_selected">Buy selected items</string>
     <string name="pet_owned">Owned: %1$d</string>
     <string name="pet_feed_effect">Selected: +%1$d hunger · +%2$d XP</string>
-    <string name="pet_feed_selected">Feed selected items</string>
     <string name="pet_decrease_quantity">Decrease %1$s quantity</string>
     <string name="pet_increase_quantity">Increase %1$s quantity</string>
     <string name="pet_starter_intro">Choose your first pet for free. This choice is available once per account.</string>

@@ -22,14 +22,6 @@ class LocalGoalRepository(
     private val state = MutableStateFlow(GoalSnapshot())
     override val snapshot = state.asStateFlow()
     private var loaded = false
-    private var petProgress: PetProgress? = null
-
-    override suspend fun loadPetProgress(): PetProgress? = mutex.withLock { petProgress }
-
-    override suspend fun savePetProgress(progress: PetProgress) = mutex.withLock {
-        petProgress = progress
-    }
-
     private suspend fun load() {
         if (!loaded) {
             val initial = store.read() ?: seed().also { store.write(it) }
