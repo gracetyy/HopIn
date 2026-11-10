@@ -154,6 +154,7 @@
     <string name="remainTimes">剩餘</string>
     <string name="HP"> 生命值: </string>
     <string name="Coins">金幣： </string>
+    <string name="exp">經驗值 = </string>
     <string name="customize">打扮</string>
     <string name="normalFeed">正常飼料</string>
     <string name="buffedFeed">超級飼料</string>
@@ -168,6 +169,8 @@
     <string name="notEnoughFeed">飼料不夠！</string>
     <string name="petAlreadyFed">今天已餵飼！</string>
     <string name="notEnoughMoney">金錢不夠！</string>
+    <string name="overbought">剩餘不夠！</string>
+    <string name="buySuccess">成功購買！</string>
     <string name="cosmeticsNotBought">未為寵物購買裝扮！</string>
     <string name="backPet">回到寵物</string>
     <string name="pet_placeholder">寵物預覽</string>

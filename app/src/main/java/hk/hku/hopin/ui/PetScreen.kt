@@ -281,41 +281,51 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                 shape = RectangleShape,
                             ) {
                                 Text(stringResource(R.string.pet_feed))
+
                             }
-                            //Text()
+                            Text(
+                                text = feed.value.toString()
+                            )
                         }
 
 
                         Spacer(modifier = Modifier.weight(1f))
 
-                        Button(
-                            onClick = {
-                                //feed the pet
-                                val checkFeed: Int =
-                                    (state.petData.currentlyOwnedPets[currentViewingPetID].feed(true))
-                                if (checkFeed == 0) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            message = notEnoughFeed
-                                        )
-                                    }
-                                } else if (checkFeed == 1) {
-                                    scope.launch {
-                                        snackbarHostState.showSnackbar(
-                                            message = petAlreadyFed
-                                        )
-                                    }
+                        Column(){
+                            Button(
+                                onClick = {
+                                    //feed the pet
+                                    val checkFeed: Int =
+                                        (state.petData.currentlyOwnedPets[currentViewingPetID].feed(true))
+                                    if (checkFeed == 0) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                message = notEnoughFeed
+                                            )
+                                        }
+                                    } else if (checkFeed == 1) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                message = petAlreadyFed
+                                            )
+                                        }
 
-                                    //send message Pet already Fed!
-                                }
-                                petFeed(true)
-                            },
-                            modifier = Modifier
-                                .height(56.dp),
-                            shape = RectangleShape,
-                        ) {
-                            Text(stringResource(R.string.pet_feed_super))
+                                        //send message Pet already Fed!
+                                    }
+                                    petFeed(true)
+                                },
+                                modifier = Modifier
+                                    .height(56.dp),
+                                shape = RectangleShape,
+                            ) {
+                                Text(stringResource(R.string.pet_feed_super))
+                            }
+                            Text(
+                                text = buffedFeed.value.toString()
+                            )
                         }
+
+
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
@@ -397,6 +407,8 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
     }
     var balance by remember { mutableIntStateOf(state.petData.c.balance) }
     val notEnoughMoney: String = stringResource(R.string.notEnoughMoney)
+    val overBought: String = stringResource(R.string.overbought)
+    val buySuccess: String = stringResource(R.string.buySuccess)
 
     Scaffold(
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
@@ -471,13 +483,32 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
                             }
                             Button(
                                 onClick = {
-                                    if (!state.petData.sh.buy(index - 1)) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                message = notEnoughMoney
-                                            )
+                                    val currentState = state.petData.sh.buy(index)
+                                    when (currentState){
+                                        0-> {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    message = overBought
+                                                )
+                                            }
                                         }
+                                        1-> {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    message = notEnoughMoney
+                                                )
+                                            }
+                                        }
+                                        2-> {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    message = buySuccess
+                                                )
+                                            }
+                                        }
+
                                     }
+
                                 },
                                 shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier
@@ -485,6 +516,7 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
                                     .height(36.dp)
                             ) {
                                 Text(stringResource(R.string.buy))
+                                //Text(index.toString())
                             }
                         }
                     }

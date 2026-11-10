@@ -49,7 +49,7 @@ open class Streak(val c: Coins){
 }
 
 open class Coins(val snapshot: GoalSnapshot){
-    var expense: Int = 0
+    var expense: Int = -100
     val balance: Int get() {
         return snapshot.coinBalance - expense
     }
@@ -160,10 +160,10 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
         //var petID: Int = 0
         var curLimit: Int = limit
 
-        fun checkPurchase(): Boolean{
-            if (curLimit <= 0) return false
-            if (c.getCoinSum() < price) return false
-            return true
+        fun checkPurchase(): Int{
+            if (curLimit <= 0) return 0
+            if (c.getCoinSum() < price) return 1
+            return 2
         }
         fun purchase(id: Int){
             curLimit -= 1
@@ -192,12 +192,19 @@ open class Shop(val c: Coins, val s: Streak, val petSum: Array<Pet>){
     }
 
 
-    fun buy(id: Int): Boolean{
-        if (itemList[id].checkPurchase()) {
-            itemList[id]?.purchase(id)
-            return true
+    fun buy(id: Int): Int{
+        val currentState = itemList[id].checkPurchase()
+        when (currentState){
+            2-> {
+                itemList[id]?.purchase(id)
+                return 2
+            }
+            1-> return 1
+            0-> return 0
+            else -> return -1
         }
-        return false
+
+
     }
 
     fun addItem(itemID: Int, price: Int, limit: Int){

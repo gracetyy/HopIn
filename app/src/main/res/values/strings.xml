@@ -155,6 +155,8 @@
     <string name="remainTimes">Remaining: </string>
     <string name="exp">Current xp = </string>
     <string name="level"> Current level = </string>
+    <string name="overbought">Not Enough Remaining!</string>
+    <string name="buySuccess">Successfully Bought!</string>
     <string name="cosmeticsNotBought">Cosmetics not Bought for Pet!</string>
     <string name="notEnoughFeed">Not Enough Feed!</string>
     <string name="petAlreadyFed">Pet Already Fed!</string>
