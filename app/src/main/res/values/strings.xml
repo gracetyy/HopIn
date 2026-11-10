@@ -159,6 +159,7 @@
     <string name="petAlreadyFed">Pet Already Fed!</string>
     <string name="customize">Customize Pet</string>
     <string name="normalFeed">Normal Feed</string>
+    <string name="notEnoughMoney">Not Enough Money!</string>
     <string name="buffedFeed">Buffed Feed</string>
     <string name="streakWaiver">Streak Waiver</string>
     <string name="dogOutfit">dogOutfit</string>

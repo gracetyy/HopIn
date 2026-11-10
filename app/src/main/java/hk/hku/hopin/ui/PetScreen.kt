@@ -165,7 +165,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                         ) {
                             Text(
 
-                                text = balance.toString(),
+                                text = stringResource(R.string.Coins) + balance.toString(),
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 style = MaterialTheme.typography.labelMedium
                             )
@@ -369,6 +369,9 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
 @Composable
 fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
     val shopItems = intArrayOf(
         R.string.normalFeed,
         R.string.buffedFeed,
@@ -380,104 +383,117 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
         R.string.rabbit
     )
     var balance by remember { mutableIntStateOf(state.petData.c.balance) }
+    val notEnoughMoney: String = stringResource(R.string.notEnoughMoney)
 
-    Column(
-        modifier = Modifier
-
-            .padding(horizontal = 8.dp)
-    ) {
-        // Pill on the top-right OUTSIDE the image
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End
+    Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .padding(paddingValues)
         ) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Color.White,
-                shadowElevation = 2.dp
+            Column(
+                modifier = Modifier
+
+                    .padding(horizontal = 8.dp)
             ) {
-                Text(
-
-                    text = stringResource(R.string.Coins) + balance.toString(),
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Image box below the pill
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(4f / 3f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFFE0E0E0))
-        )
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-
-        LazyVerticalGrid(
-
-            columns = GridCells.Fixed(3),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(8) { index ->
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                // Pill on the top-right OUTSIDE the image
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(80.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(8.dp))
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = Color.White,
+                        shadowElevation = 2.dp
                     ) {
+                        Text(
 
-                            Text(stringResource(shopItems[index]))
-
+                            text = stringResource(R.string.Coins) + balance.toString(),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.labelMedium
+                        )
                     }
-                    Button(
-                        onClick = {
-                            if (!state.petData.sh.buy(index-1)) {
-                                //return text (not bought!)
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Image box below the pill
+
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            ) {
+
+                LazyVerticalGrid(
+
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(8) { index ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(80.dp)
+                                    .background(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                            ) {
+
+                                Text(stringResource(shopItems[index]))
+                                //Text(stringResource() +)
+
                             }
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier
-                            .width(80.dp)
-                            .height(36.dp)
-                    ) {
-                        Text(stringResource(R.string.buy))
+                            Button(
+                                onClick = {
+                                    if (!state.petData.sh.buy(index - 1)) {
+                                        scope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                message = notEnoughMoney
+                                            )
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .width(80.dp)
+                                    .height(36.dp)
+                            ) {
+                                Text(stringResource(R.string.buy))
+                            }
+                        }
                     }
+                }
+
+                Row() {
+
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Big bottom button
+                Button(
+                    onClick = onNavigateBackToPet,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(stringResource(R.string.backPet))
                 }
             }
         }
 
-        Row(){
-
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Big bottom button
-        Button(
-            onClick = onNavigateBackToPet,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Text(stringResource(R.string.backPet))
-        }
     }
 }
