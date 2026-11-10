@@ -276,6 +276,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                     }
                                     petFeed(false)
                                 },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFFDCA40),      // Active background color
+                                    contentColor = Color.Black,              // Active text/icon color
+                                    disabledContainerColor = Color.Gray,     // Disabled background color
+                                    disabledContentColor = Color.DarkGray    // Disabled text/icon color
+                                ),
                                 modifier = Modifier
                                     .height(56.dp),
                                 shape = RectangleShape,
@@ -284,7 +290,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
                             }
                             Text(
-                                text = feed.value.toString()
+                                text = stringResource(R.string.remainTimes) + feed.value.toString()
                             )
                         }
 
@@ -314,6 +320,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                     }
                                     petFeed(true)
                                 },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFFFDCA40),      // Active background color
+                                    contentColor = Color.Black,              // Active text/icon color
+                                    disabledContainerColor = Color.Gray,     // Disabled background color
+                                    disabledContentColor = Color.DarkGray    // Disabled text/icon color
+                                ),
                                 modifier = Modifier
                                     .height(56.dp),
                                 shape = RectangleShape,
@@ -321,7 +333,7 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                 Text(stringResource(R.string.pet_feed_super))
                             }
                             Text(
-                                text = buffedFeed.value.toString()
+                                text = stringResource(R.string.remainTimes)  + buffedFeed.value.toString()
                             )
                         }
 
@@ -345,6 +357,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
                                     }
                                 }
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFDCA40),      // Active background color
+                                contentColor = Color.Black,              // Active text/icon color
+                                disabledContainerColor = Color.Gray,     // Disabled background color
+                                disabledContentColor = Color.DarkGray    // Disabled text/icon color
+                            ),
                             shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .width(80.dp)
@@ -360,6 +378,12 @@ fun PetScreen(state: MainState, onNavigateToShop: () -> Unit){
 
                     Button(
                         onClick = onNavigateToShop,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFFDCA40),      // Active background color
+                            contentColor = Color.Black,              // Active text/icon color
+                            disabledContainerColor = Color.Gray,     // Disabled background color
+                            disabledContentColor = Color.DarkGray    // Disabled text/icon color
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
@@ -505,6 +529,9 @@ fun ShopScreen(state: MainState, onNavigateBackToPet: () -> Unit) {
                                                     message = buySuccess
                                                 )
                                             }
+                                            balance = state.petData.c.balance
+                                            remaining[index] = state.petData.sh.getRemainder(index)
+
                                         }
 
                                     }
