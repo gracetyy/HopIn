@@ -1,8 +1,6 @@
 package hk.hku.hopin.data
 
 import hk.hku.hopin.BuildConfig
-import hk.hku.hopin.domain.OwnedPet
-import hk.hku.hopin.domain.PetSpecies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -12,38 +10,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class FriendGoal(
-    val title: String,
-    val category: String,
-    val time: String,
-    val weekdays: String,
-    val startDate: String = "",
-    val recurrence: String = "",
-    val repeatInterval: Int = 1,
-    val paused: Boolean = false,
-    val zoneId: String = "",
-    val categoryIcon: String = "star",
-    val categoryColor: Long = 0xFF806091,
-    val status: String = "",
-    val progressCompleted: Int = 0,
-    val progressScheduled: Int = 0,
-    val pledge: String = "",
-    val sharePhoto: Boolean = false,
-)
-data class FriendPet(val name: String, val species: PetSpecies?, val level: Int, val stage: Int) {
-    companion object {
-        fun fromOwned(pet: OwnedPet) = FriendPet(pet.name, pet.species, pet.level, pet.evolution)
-    }
-}
-data class FriendCard(val userId: String, val username: String, val displayName: String, val pets: List<FriendPet>, val goals: List<FriendGoal>)
-data class FriendRequest(val id: String, val username: String, val incoming: Boolean)
-data class FriendGroup(val id: String, val name: String, val joinCode: String, val members: List<String>)
-data class FriendsData(
-    val friends: List<FriendCard> = emptyList(),
-    val incoming: List<FriendRequest> = emptyList(),
-    val outgoing: List<FriendRequest> = emptyList(),
-    val groups: List<FriendGroup> = emptyList(),
-)
 class FriendsSignInException : AuthException("")
 class FriendsHttpException(val httpCode: Int) : AuthException("")
 
@@ -51,44 +17,74 @@ class FriendsHttpException(val httpCode: Int) : AuthException("")
 class FriendsRepository(private val auth: AuthRepository, private val client: OkHttpClient = OkHttpClient()) {
     private val base = BuildConfig.SUPABASE_URL.trimEnd('/')
 
-    suspend fun load(): FriendsData {
-        val value = rpc("hopin_friends_data", JSONObject())
-        val friends = value.optJSONArray("friends").objects().map { row ->
-            val public = row.optJSONObject("public_data") ?: JSONObject()
-            val goals = public.optJSONArray("goals").objects().map {
-                FriendGoal(it.optString("title"), it.optString("category"), it.optString("time"), it.optString("weekdays"),
-                    it.optString("start_date"), it.optString("recurrence"), it.optInt("repeat_interval", 1),
-                    it.optBoolean("paused"), it.optString("zone_id"), it.optString("category_icon", "star"),
-                    it.optLong("category_color", 0xFF806091), it.optString("status"),
-                    it.optInt("progress_completed"), it.optInt("progress_scheduled"),
-                    it.optString("pledge"), it.optBoolean("share_photo"))
-            }
-            FriendCard(row.optString("user_id"), row.optString("username"), row.optString("display_name"),
-                (public.optJSONArray("pet_details") ?: public.optJSONArray("pets")).pets(), goals)
-        }
-        val requests = value.optJSONArray("requests").objects()
-        val groups = value.optJSONArray("groups").objects().map { row ->
-            FriendGroup(row.optString("id"), row.optString("name"), row.optString("join_code"), row.optJSONArray("members").strings())
-        }
-        return FriendsData(friends,
-            requests.filter { it.optString("direction") == "incoming" && it.optString("status") == "pending" }
-                .map { FriendRequest(it.optString("id"), it.optString("username"), true) },
-            requests.filter { it.optString("direction") == "outgoing" && it.optString("status") == "pending" }
-                .map { FriendRequest(it.optString("id"), it.optString("username"), false) },
-            groups)
-    }
+    suspend fun load(): FriendsData = parseFriendsData(rpc("hopin_friends_data", JSONObject()))
+
+    suspend fun groupDetail(groupId: String): GroupDetail =
+        parseGroupDetail(rpc("hopin_group_detail", JSONObject().put("target_group", groupId)))
+
+    suspend fun searchPeople(query: String): List<PersonSuggestion> =
+        parsePeople(rpc("hopin_search_people", JSONObject().put("query", query.trim())).optJSONArray("people"))
+
+    suspend fun popularGroups(query: String): List<DiscoverGroup> =
+        parseDiscoverGroups(rpc("hopin_search_groups", JSONObject().put("query", query.trim())).optJSONArray("groups"))
 
     suspend fun sendRequest(username: String) { rpc("hopin_send_friend_request", JSONObject().put("target_username", username.trim())) }
+
     suspend fun respond(id: String, accept: Boolean) {
         rpc("hopin_respond_friend_request", JSONObject().put("request_id", id).put("accept_request", accept))
     }
-    suspend fun cancelRequest(id: String) { rpc("hopin_cancel_friend_request", JSONObject().put("request_id", id)) }
-    suspend fun removeFriend(userId: String) { rpc("hopin_remove_friend", JSONObject().put("friend_user_id", userId)) }
-    suspend fun createGroup(name: String): String =
-        rpc("hopin_create_friend_group", JSONObject().put("group_name", name.trim())).optString("join_code")
-    suspend fun joinGroup(code: String) { rpc("hopin_join_friend_group", JSONObject().put("join_code", code.trim())) }
 
-    suspend fun publish(displayName: String, pets: List<FriendPet>, goals: List<FriendGoal>) {
+    suspend fun cancelRequest(id: String) { rpc("hopin_cancel_friend_request", JSONObject().put("request_id", id)) }
+
+    suspend fun removeFriend(userId: String) { rpc("hopin_remove_friend", JSONObject().put("friend_user_id", userId)) }
+
+    suspend fun createGroup(name: String, description: String, isPublic: Boolean): String =
+        rpc("hopin_create_friend_group", JSONObject()
+            .put("group_name", name.trim())
+            .put("group_description", description.trim())
+            .put("make_public", isPublic)).optString("id")
+
+    suspend fun joinGroup(code: String): String =
+        rpc("hopin_join_friend_group", JSONObject().put("join_code", code.trim())).optString("id")
+
+    suspend fun joinPublicGroup(groupId: String): String =
+        rpc("hopin_join_public_group", JSONObject().put("target_group", groupId)).optString("id")
+
+    suspend fun updateGroup(groupId: String, name: String, description: String, isPublic: Boolean) {
+        rpc("hopin_update_friend_group", JSONObject()
+            .put("target_group", groupId)
+            .put("group_name", name.trim())
+            .put("group_description", description.trim())
+            .put("make_public", isPublic))
+    }
+
+    suspend fun leaveGroup(groupId: String) { rpc("hopin_leave_friend_group", JSONObject().put("target_group", groupId)) }
+
+    suspend fun disbandGroup(groupId: String) { rpc("hopin_disband_friend_group", JSONObject().put("target_group", groupId)) }
+
+    suspend fun removeMember(groupId: String, userId: String) {
+        rpc("hopin_remove_group_member", JSONObject().put("target_group", groupId).put("member_id", userId))
+    }
+
+    suspend fun inviteToGroup(groupId: String, username: String) {
+        rpc("hopin_invite_to_group", JSONObject().put("target_group", groupId).put("target_username", username.trim()))
+    }
+
+    suspend fun setGoal(groupId: String, kind: GroupGoalKind, title: String, target: Int, start: String, end: String) {
+        rpc("hopin_set_group_goal", JSONObject()
+            .put("target_group", groupId)
+            .put("goal_kind", kind.wire())
+            .put("goal_title", title)
+            .put("goal_target", target)
+            .put("goal_start", start)
+            .put("goal_end", end))
+    }
+
+    suspend fun postMessage(groupId: String, body: String) {
+        rpc("hopin_post_group_message", JSONObject().put("target_group", groupId).put("message_body", body.trim()))
+    }
+
+    suspend fun publish(displayName: String, pets: List<FriendPet>, goals: List<FriendGoal>, stats: FriendStats = FriendStats(), activities: List<FriendActivity> = emptyList()) {
         val goalJson = JSONArray().also { array -> goals.forEach { goal ->
             array.put(JSONObject().put("title", goal.title).put("category", goal.category)
                 .put("time", goal.time).put("weekdays", goal.weekdays).put("start_date", goal.startDate)
@@ -98,12 +94,20 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
                 .put("progress_completed", goal.progressCompleted).put("progress_scheduled", goal.progressScheduled)
                 .put("pledge", goal.pledge).put("share_photo", goal.sharePhoto))
         } }
+        val activityJson = JSONArray().also { array -> activities.forEach { activity ->
+            array.put(JSONObject().put("title", activity.title).put("at", activity.at)
+                .put("coins", activity.coins).put("photo", activity.photoPath))
+        } }
         rpc("hopin_publish_friend_data", JSONObject().put("public_data", JSONObject()
-            .put("display_name", displayName).put("pets", JSONArray(pets.map { it.name }))
+            .put("display_name", displayName)
+            .put("pets", JSONArray(pets.map { it.name }))
             .put("pet_details", JSONArray(pets.map { pet ->
                 JSONObject().put("name", pet.name).put("species", pet.species?.name ?: "")
                     .put("level", pet.level).put("stage", pet.stage)
-            })).put("goals", goalJson)))
+            }))
+            .put("goals", goalJson)
+            .put("stats", JSONObject().put("check_ins", stats.checkIns).put("streak", stats.streak).put("coins", stats.coins))
+            .put("activities", activityJson)))
     }
 
     private suspend fun rpc(name: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
@@ -122,23 +126,4 @@ class FriendsRepository(private val auth: AuthRepository, private val client: Ok
             if (raw.isBlank()) JSONObject() else JSONObject(raw)
         }
     }
-
-    private fun JSONArray?.objects(): List<JSONObject> = this?.let { array -> (0 until array.length()).map { array.getJSONObject(it) } }.orEmpty()
-    private fun JSONArray?.strings(): List<String> = this?.let { array -> (0 until array.length()).map { array.getString(it) } }.orEmpty()
-    private fun JSONArray?.pets(): List<FriendPet> = this?.let { array ->
-        (0 until array.length()).mapNotNull { index ->
-            when (val value = array.opt(index)) {
-                is JSONObject -> {
-                    val species = runCatching { PetSpecies.valueOf(value.optString("species")) }.getOrNull()
-                    FriendPet(value.optString("name").ifBlank { species?.title ?: "Pet" }, species,
-                        value.optInt("level", 1).coerceAtLeast(1), value.optInt("stage", 1).coerceIn(1, 3))
-                }
-                is String -> {
-                    val species = PetSpecies.entries.firstOrNull { it.title.equals(value, ignoreCase = true) }
-                    FriendPet(value, species, 1, 1)
-                }
-                else -> null
-            }
-        }
-    }.orEmpty()
 }

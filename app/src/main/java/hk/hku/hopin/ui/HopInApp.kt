@@ -30,6 +30,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
@@ -185,9 +186,67 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
                         { nav.navigate("editor") }, { model.refresh(it) })
                 }
                 composable("pet") { PetShopFlowContainer(state, model::petAction) }
-                composable("friends") { FriendsScreen(app.auth, state.snapshot) { friend ->
-                    nav.navigate("friend/${Uri.encode(friend.userId)}")
-                } }
+                composable("friends") {
+                    FriendsScreen(app.auth, state.snapshot, SocialNavigator(
+                        friend = { nav.navigate("friend/${Uri.encode(it)}") },
+                        find = { nav.navigate("friends/find") },
+                        requests = { nav.navigate("friends/requests") },
+                        createGroup = { nav.navigate("groups/create") },
+                        joinGroup = { nav.navigate("groups/join") },
+                        group = { nav.navigate("group/${Uri.encode(it)}") },
+                        browse = { nav.navigate("friends/browse") },
+                        goal = { nav.navigate("group/${Uri.encode(it)}/goal") },
+                    ))
+                }
+                composable("friends/find") { FindFriendsScreen(app.auth) { nav.popBackStack() } }
+                composable("friends/requests") { FriendRequestsScreen(app.auth) { nav.popBackStack() } }
+                composable("friends/browse") {
+                    FriendsBrowseScreen(app.auth, SocialNavigator(
+                        back = { nav.popBackStack() },
+                        friend = { nav.navigate("friend/${Uri.encode(it)}") },
+                        find = { nav.navigate("friends/find") },
+                        createGroup = { nav.navigate("groups/create") },
+                        joinGroup = { nav.navigate("groups/join") },
+                        group = { nav.navigate("group/${Uri.encode(it)}") },
+                        goal = { nav.navigate("group/${Uri.encode(it)}/goal") },
+                    ))
+                }
+                composable("friends/invite/{groupId}") { backStack ->
+                    InviteFriendsScreen(app.auth, backStack.arguments?.getString("groupId").orEmpty()) { nav.popBackStack() }
+                }
+                composable("groups/create") {
+                    CreateGroupScreen(app.auth, { nav.popBackStack() }) { id ->
+                        nav.navigate("group/${Uri.encode(id)}") { popUpTo("groups/create") { inclusive = true } }
+                    }
+                }
+                composable("groups/join") {
+                    JoinGroupScreen(app.auth, { nav.popBackStack() }) { id ->
+                        nav.navigate("group/${Uri.encode(id)}") { popUpTo("groups/join") { inclusive = true } }
+                    }
+                }
+                composable("group/{id}") { backStack ->
+                    val id = backStack.arguments?.getString("id").orEmpty()
+                    GroupSummaryScreen(app.auth, id, groupNavigator(nav, id))
+                }
+                composable("group/{id}/feed") { backStack ->
+                    val id = backStack.arguments?.getString("id").orEmpty()
+                    GroupDetailsScreen(app.auth, id, membersTab = false, groupNavigator(nav, id))
+                }
+                composable("group/{id}/members") { backStack ->
+                    val id = backStack.arguments?.getString("id").orEmpty()
+                    GroupDetailsScreen(app.auth, id, membersTab = true, groupNavigator(nav, id))
+                }
+                composable("group/{id}/activity") { backStack ->
+                    val id = backStack.arguments?.getString("id").orEmpty()
+                    GroupActivityScreen(app.auth, id, { nav.popBackStack() }) { nav.navigate("friend/${Uri.encode(it)}") }
+                }
+                composable("group/{id}/goal") { backStack ->
+                    GroupGoalScreen(app.auth, backStack.arguments?.getString("id").orEmpty()) { nav.popBackStack() }
+                }
+                composable("group/{id}/settings") { backStack ->
+                    val id = backStack.arguments?.getString("id").orEmpty()
+                    GroupSettingsScreen(app.auth, id, groupNavigator(nav, id))
+                }
                 composable("friend/{id}") { backStack ->
                     val friendId = backStack.arguments?.getString("id").orEmpty()
                     FriendProfileRoute(app.auth, friendId, onBack = { nav.popBackStack() },
@@ -294,3 +353,14 @@ fun HopInApp(model: MainViewModel, pendingOccurrence: String?, onOccurrenceOpene
         }) { Text(stringResource(R.string.open_settings)) } },
         dismissButton = { TextButton(onClick = { permissionHint = false }) { Text(stringResource(R.string.cancel)) } })
 }
+
+private fun groupNavigator(nav: NavHostController, id: String) = SocialNavigator(
+    back = { nav.popBackStack() },
+    friend = { nav.navigate("friend/${Uri.encode(it)}") },
+    feed = { nav.navigate("group/${Uri.encode(id)}/feed") },
+    members = { nav.navigate("group/${Uri.encode(id)}/members") },
+    activity = { nav.navigate("group/${Uri.encode(id)}/activity") },
+    goal = { nav.navigate("group/${Uri.encode(id)}/goal") },
+    settings = { nav.navigate("group/${Uri.encode(id)}/settings") },
+    invite = { nav.navigate("friends/invite/${Uri.encode(id)}") },
+)

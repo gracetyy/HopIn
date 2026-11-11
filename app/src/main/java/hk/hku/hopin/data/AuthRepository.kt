@@ -276,6 +276,24 @@ class AuthRepository(context: Context, private val client: OkHttpClient = OkHttp
         return token
     }
 
+    internal suspend fun readSharedPhoto(path: String): ByteArray = withContext(Dispatchers.IO) {
+        val userId = (status.value as? AuthStatus.SignedIn)?.userId ?: throw AuthException("Sign in required")
+        require(path.matches(Regex("[a-f0-9-]+/[a-f0-9-]+\\.jpg")))
+        val cached = java.io.File(photoCache, "shared/$userId/$path")
+        if (cached.isFile) return@withContext cached.readBytes().also { requireAccount(userId) }
+        val token = accessTokenFor(userId)
+        val request = Request.Builder().url("$url/storage/v1/object/authenticated/checkin-photos/$path")
+            .header("apikey", key).header("Authorization", "Bearer $token").build()
+        client.newCall(request).execute().use {
+            if (!it.isSuccessful) throw java.io.IOException("Photo retrieval failed (${it.code})")
+            val bytes = it.body?.bytes() ?: throw java.io.IOException("Photo unavailable")
+            requireAccount(userId)
+            cached.parentFile?.mkdirs()
+            cached.writeBytes(bytes)
+            bytes
+        }
+    }
+
     suspend fun readPhoto(path: String): ByteArray = withContext(Dispatchers.IO) {
         val owner = path.substringBefore('/')
         requireAccount(owner)

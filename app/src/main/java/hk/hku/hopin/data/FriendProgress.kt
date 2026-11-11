@@ -41,3 +41,18 @@ fun friendGoals(
         sharePhoto = goal.shareCheckInPhoto,
     )
 }
+
+fun friendStats(completions: List<Completion>, streak: Int, coins: Int) =
+    FriendStats(completions.size, streak.coerceAtLeast(0), coins.coerceAtLeast(0))
+
+fun friendActivities(completions: List<Completion>): List<FriendActivity> =
+    completions.sortedByDescending { it.evidence.capturedAt }.take(12).map { completion ->
+        val raw = completion.evidence.photoPath.orEmpty()
+        val shared = completion.occurrence.goal.shareCheckInPhoto && raw.startsWith("cloud:")
+        FriendActivity(
+            title = completion.occurrence.goal.title,
+            at = completion.evidence.capturedAt.toString(),
+            coins = completion.coins,
+            photoPath = if (shared) sharedPhotoModel(raw.removePrefix("cloud:")).orEmpty() else "",
+        )
+    }

@@ -21,6 +21,7 @@ internal object PhotoImages {
             cached(path, width)?.let { return@withLock it }
             val bytes = when {
                 path.startsWith("cloud:") -> auth.readPhoto(path.removePrefix("cloud:"))
+                path.startsWith("shared:") -> auth.readSharedPhoto(path.removePrefix("shared:"))
                 path.startsWith("avatar:") -> auth.readAvatar(path.removePrefix("avatar:"))
                 else -> null
             }

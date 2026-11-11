@@ -76,10 +76,15 @@ class CloudGoalRepository(
     }
 
     private suspend fun publishFriends() {
+        val today = LocalDate.now(ZoneId.systemDefault())
+        val snapshot = state.value
+        val streak = DailyStreak.record(snapshot.goals, snapshot.completions.map { it.occurrence.id }.toSet(), today).count
         FriendsRepository(auth).publish(
-            state.value.displayName,
-            state.value.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
-            friendGoals(state.value.goals, state.value.occurrences, state.value.completions, LocalDate.now(ZoneId.systemDefault()), Instant.now()),
+            snapshot.displayName,
+            snapshot.petState.pets.filter { it.alive }.map { FriendPet.fromOwned(it) },
+            friendGoals(snapshot.goals, snapshot.occurrences, snapshot.completions, today, Instant.now()),
+            friendStats(snapshot.completions, streak, snapshot.coinBalance),
+            friendActivities(snapshot.completions),
         )
     }
 

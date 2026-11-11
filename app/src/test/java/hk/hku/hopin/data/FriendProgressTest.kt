@@ -5,6 +5,7 @@ import hk.hku.hopin.domain.Completion
 import hk.hku.hopin.domain.Goal
 import hk.hku.hopin.domain.GoalCategory
 import hk.hku.hopin.domain.Place
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneOffset
@@ -67,6 +68,27 @@ class FriendProgressTest {
         assertEquals(1, published[0].progressCompleted)
         assertEquals("Later", published[1].title)
     }
+
+    @Test
+    fun activityPhotoFollowsTheShareChoice() {
+        val cloud = "cloud:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg"
+        val shared = completion(goal(today, sharePhoto = true), cloud, Instant.parse("2026-11-10T15:00:00Z"), 10)
+        val hidden = completion(goal(today, sharePhoto = false), cloud, Instant.parse("2026-11-10T14:00:00Z"), 1)
+        val local = completion(goal(today, title = "Local", sharePhoto = true), "check-in.jpg", Instant.parse("2026-11-10T13:00:00Z"), 1)
+
+        val activities = friendActivities(listOf(local, hidden, shared))
+
+        assertEquals(listOf("Read chapter", "Read chapter", "Local"), activities.map { it.title })
+        assertEquals("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb.jpg", activities[0].photoPath)
+        assertEquals("", activities[1].photoPath)
+        assertEquals("", activities[2].photoPath)
+        assertEquals(10, activities[0].coins)
+        assertEquals(3, friendStats(listOf(shared, hidden, local), 4, 12).checkIns)
+        assertEquals(4, friendStats(listOf(shared), 4, 12).streak)
+    }
+
+    private fun completion(goal: Goal, photo: String, at: Instant, coins: Int) =
+        Completion(goal.occurrence(today), CheckInEvidence(at, null, photo), coins)
 
     private fun goal(date: LocalDate, title: String = "Read chapter", pledge: String = "", sharePhoto: Boolean = false) = Goal(
         title = title,
