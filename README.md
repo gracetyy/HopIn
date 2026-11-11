@@ -17,7 +17,7 @@ A check-in fix is accepted when its accuracy is from 0 m through 200 m and the d
 
 Home shows the day streak beside the fire icon. The streak increases only when every goal scheduled for that local day is complete. A day with no scheduled goals leaves the streak unchanged. Each local week, starting on Monday, grants one waiver coupon. The app uses one coupon when a scheduled day would otherwise reset the streak.
 
-A goal can carry a short pledge. The check-in photo share switch defaults to off. Friends can see that choice. The photo file stays in the owner's check-in storage.
+A goal can carry a short pledge. The check-in photo share switch defaults to off. Friends can see that choice. The photo stays in the owner's check-in storage. Friends and group members can read it when the switch is on.
 
 ## Supabase login setup
 
@@ -30,7 +30,7 @@ supabase.publishableKey=sb_publishable_YOUR-KEY
 
 In the Supabase dashboard, enable Email authentication and **Confirm email**. Edit the **Confirm signup** email template to show `{{ .Token }}` so users receive a six-digit code. Configure custom SMTP when testing with email addresses outside your Supabase project team.
 
-Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects that table. Run each file once, in this order. Skip a file that is already applied. Re-run `supabase/enable_pets.sql` when the pet function changes.
+Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects that table. Run each file once, in this order. Skip a file that is already applied. Run file 17 when file 16 is already applied. File 17 replaces the group goal function. Re-run `supabase/enable_pets.sql` when the pet function changes.
 
 1. `supabase/setup_auth.sql`
 2. `supabase/enable_username_edit.sql`
@@ -47,10 +47,12 @@ Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects
 13. `supabase/migrations/20261111010000_checkin_accuracy.sql`
 14. `supabase/enable_pets.sql`
 15. `supabase/enable_account_deletion.sql`
+16. `supabase/migrations/20261111123000_friend_social.sql`
+17. `supabase/migrations/20261112013000_group_goal_assignment.sql`
 
 `setup_auth.sql` reserves the username as the Auth user is created. Existing users need a profile row added manually. The app checks for a profile after verification and login. The username edit file lets a signed-in user change that username. The database enforces the format and case-insensitive uniqueness. Rebuild and reinstall the Android app after applying the SQL. The first cloud migration creates `hopin_sync` and `hopin_complete`. Later files in that list extend those functions.
 
-Friends can see a display name, pet names, and each goal's title, category, schedule, status, progress, and pledge. A friend group holds at most 8 members. A user can create a group, join with a code, cancel an outgoing request, and remove a friend. Exact places, check-in photo files, and email addresses are not published. The Friends tab uses usernames to send requests. Only the recipient can accept or decline. The app refreshes the shared summary during cloud sync.
+Friends can see a display name, pet names, and each goal's title, category, schedule, status, progress, and pledge. A private group holds at most 8 members. A public group holds at most 150. Any member can set one shared goal: finish the week's tasks, complete check-ins, or reach a streak. Press another member in Friends today to open that profile. A user can create a group, join with a code or from the public list, cancel an outgoing request, and remove a friend. Exact places and email addresses stay private. The Friends tab uses usernames to send requests. Only the recipient can accept or decline. The app refreshes the shared summary during cloud sync.
 
 `enable_pets.sql` adds the starter-choice and potion columns and replaces the pet function without deleting existing pets. Pet purchases and feeding use an authenticated, locked server transaction. The shop lets users select quantities for several pets and items and buy them in one transaction; feeding applies selected quantities to one pet in one transaction. Re-run the file after updating the app to enable these batch actions. Every new account chooses one free starter cat, dog, or rabbit; that choice cannot be repeated, even if all pets die. Each verified goal completion earns 1 coin. Each additional cat, dog, or rabbit costs 5 coins. A meal costs 1 coin and restores 25 hunger plus 4 XP; a feast costs 2 coins and restores 50 hunger plus 10 XP; an XP potion costs 1 coin and adds 10 XP without restoring hunger. Pets start at 100 hunger, lose 20 at each elapsed UTC day, and die permanently at 0. Level 1 needs 8 XP, then each level needs 4 more XP than the previous one; pets reach new stages at levels 5 and 10. Users can buy multiple pets, including multiple of the same species. When the last living pet dies, the player has no active pet until buying another. Apply the SQL before using the new Pet tab; the app cannot save pet actions until it is installed.
 
