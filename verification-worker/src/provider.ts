@@ -9,20 +9,29 @@ export const unavailable = (): VerificationResult => ({
   verdict: "unavailable", reason: "Photo verification is unavailable. Please retry.",
 });
 
+function verdictObject(text: string): unknown {
+  const objects = text.match(/\{[^{}]*\}/g) ?? [];
+  for (let index = objects.length - 1; index >= 0; index -= 1) {
+    try {
+      const parsed: unknown = JSON.parse(objects[index]);
+      if (typeof parsed === "object" && parsed !== null && "verdict" in parsed) return parsed;
+    } catch { /* Keep searching for a verdict object. */ }
+  }
+  return null;
+}
+
 export function parseVerdict(output: unknown): VerificationResult {
   if (typeof output !== "object" || output === null || !("response" in output) ||
       typeof output.response !== "string") return unavailable();
-  try {
-    const text = output.response.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-    const parsed: unknown = JSON.parse(text);
-    if (typeof parsed !== "object" || parsed === null || !("verdict" in parsed)) return unavailable();
-    if (parsed.verdict === "accepted") return {
-      verdict: "accepted", reason: "The photo appears consistent with the goal.",
-    };
-    if (parsed.verdict === "rejected") return {
-      verdict: "rejected", reason: "The photo does not clearly show the goal activity.",
-    };
-  } catch { /* A usable provider response must contain structured JSON. */ }
+  const text = output.response.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+  const parsed = verdictObject(text);
+  if (typeof parsed !== "object" || parsed === null || !("verdict" in parsed)) return unavailable();
+  if (parsed.verdict === "accepted") return {
+    verdict: "accepted", reason: "The photo appears consistent with the goal.",
+  };
+  if (parsed.verdict === "rejected") return {
+    verdict: "rejected", reason: "The photo does not clearly show the goal activity.",
+  };
   return unavailable();
 }
 

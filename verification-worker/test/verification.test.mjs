@@ -6,6 +6,7 @@ import { parseVerdict, verifyPhoto } from "../src/provider.ts";
 test("accepts structured verdicts and treats malformed output as unavailable", () => {
   assert.equal(parseVerdict({ response: '{"verdict":"accepted"}' }).verdict, "accepted");
   assert.equal(parseVerdict({ response: '```json\n{"verdict":"rejected"}\n```' }).verdict, "rejected");
+  assert.equal(parseVerdict({ response: 'Here is the response in the format you requested:\n\n{"verdict":"rejected"}' }).verdict, "rejected");
   for (const response of ['accepted', '{"verdict":"maybe"}', '{"verdict":true}']) {
     assert.equal(parseVerdict({ response }).verdict, "unavailable");
   }
