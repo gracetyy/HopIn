@@ -136,6 +136,23 @@ as $$
   );
 $$;
 
+-- The storage policy runs as the signed-in user. That user has no privilege on
+-- hopin_shared_photos, so a direct select from the policy aborts the download.
+create or replace function public.hopin_shared_photo_visible(object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from public.hopin_shared_photos shared
+    where shared.object_path = object_name
+      and public.hopin_can_view_shared_photo(shared.owner_id)
+  );
+$$;
+
 create or replace function public.hopin_publish_friend_data(public_data jsonb)
 returns jsonb
 language plpgsql
@@ -719,11 +736,7 @@ create policy hopin_shared_photo_read on storage.objects
 for select to authenticated
 using (
   bucket_id = 'checkin-photos'
-  and exists (
-    select 1 from public.hopin_shared_photos shared
-    where shared.object_path = name
-      and public.hopin_can_view_shared_photo(shared.owner_id)
-  )
+  and public.hopin_shared_photo_visible(name)
 );
 
 revoke all on function public.hopin_safe_int(text) from public, anon, authenticated;
@@ -733,6 +746,8 @@ revoke all on function public.hopin_today_status(jsonb) from public, anon, authe
 revoke all on function public.hopin_require_member(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.hopin_can_view_shared_photo(uuid) from public, anon;
 grant execute on function public.hopin_can_view_shared_photo(uuid) to authenticated;
+revoke all on function public.hopin_shared_photo_visible(text) from public, anon;
+grant execute on function public.hopin_shared_photo_visible(text) to authenticated;
 
 revoke all on function public.hopin_create_friend_group(text, text, boolean) from public, anon;
 revoke all on function public.hopin_join_public_group(uuid) from public, anon;

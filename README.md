@@ -30,7 +30,7 @@ supabase.publishableKey=sb_publishable_YOUR-KEY
 
 In the Supabase dashboard, enable Email authentication and **Confirm email**. Edit the **Confirm signup** email template to show `{{ .Token }}` so users receive a six-digit code. Configure custom SMTP when testing with email addresses outside your Supabase project team.
 
-Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects that table. Run each file once, in this order. Skip a file that is already applied. Run file 17 when file 16 is already applied. File 17 replaces the group goal function. Re-run `supabase/enable_pets.sql` when the pet function changes.
+Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects that table. Run each file once, in this order. Skip a file that is already applied. Run file 17 when file 16 is already applied. File 17 replaces the group goal function. Run file 18 when file 16 is already applied. File 18 lets the owner and group members download a shared check-in photo. Re-run `supabase/enable_pets.sql` when the pet function changes.
 
 1. `supabase/setup_auth.sql`
 2. `supabase/enable_username_edit.sql`
@@ -49,6 +49,7 @@ Create `public.profiles` before the SQL below. `supabase/setup_auth.sql` expects
 15. `supabase/enable_account_deletion.sql`
 16. `supabase/migrations/20261111123000_friend_social.sql`
 17. `supabase/migrations/20261112013000_group_goal_assignment.sql`
+18. `supabase/migrations/20261124224000_shared_photo_read.sql`
 
 `setup_auth.sql` reserves the username as the Auth user is created. Existing users need a profile row added manually. The app checks for a profile after verification and login. The username edit file lets a signed-in user change that username. The database enforces the format and case-insensitive uniqueness. Rebuild and reinstall the Android app after applying the SQL. The first cloud migration creates `hopin_sync` and `hopin_complete`. Later files in that list extend those functions.
 
