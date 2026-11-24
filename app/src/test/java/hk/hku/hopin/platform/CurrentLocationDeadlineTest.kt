@@ -13,14 +13,35 @@ import org.junit.Test
 class CurrentLocationDeadlineTest {
     private fun fix(accuracy: Float) = LocationEvidence(22.283, 114.1371, accuracy, Instant.EPOCH)
 
-    @Test fun unavailableProvidersFinishInThreeSecondsAndCancelRequests() = runTest {
+    @Test fun unavailableProvidersFinishAtBudgetAndCancelRequests() = runTest {
         var cancelled = false
         val result = awaitLocationEvidence(null, 50, listOf(suspend {
             try { awaitCancellation() } finally { cancelled = true }
         }))
         assertNull(result)
-        assertEquals(3_000L, currentTime)
+        assertEquals(20_000L, LOCATION_RESPONSE_BUDGET_MS)
+        assertEquals(LOCATION_RESPONSE_BUDGET_MS, currentTime)
         assertTrue(cancelled)
+    }
+
+    @Test fun slowFixArrivesBeforeBudget() = runTest {
+        val precise = fix(12f)
+        val result = awaitLocationEvidence(null, 50, listOf(suspend { delay(4_000); precise }))
+        assertEquals(precise, result)
+        assertEquals(4_000L, currentTime)
+    }
+
+    @Test fun elapsedRealtimeAgeWins() {
+        assertEquals(30_000L, locationAgeMillis(50_000_000_000L, 20_000_000_000L, 0L, 0L))
+    }
+
+    @Test fun missingElapsedRealtimeUsesWallClock() {
+        assertEquals(4_000L, locationAgeMillis(60_000_000_000L, 0L, 1_700_000_000_000L, 1_700_000_000_000L - 4_000L))
+    }
+
+    @Test fun futureFixIsRejected() {
+        assertNull(locationAgeMillis(1_000L, 2_000L, 5_000L, 9_000L))
+        assertNull(locationAgeMillis(1_000L, 0L, 5_000L, 9_000L))
     }
 
     @Test fun accurateProviderWinsAndCancelsSlowerProvider() = runTest {
@@ -43,7 +64,7 @@ class CurrentLocationDeadlineTest {
             suspend { awaitCancellation() },
         ))
         assertEquals(improved, result)
-        assertEquals(3_000L, currentTime)
+        assertEquals(LOCATION_RESPONSE_BUDGET_MS, currentTime)
     }
 
     @Test fun accurateCachedFixReturnsImmediately() = runTest {
