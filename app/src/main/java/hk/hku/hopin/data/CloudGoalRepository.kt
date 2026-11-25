@@ -7,6 +7,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,13 @@ class CloudGoalRepository(
     private val importPreferences: android.content.SharedPreferences,
 ) : GoalRepository {
     private val client = OkHttpClient()
+    /** Photo upload plus the model call can outlast the default 10 second read limit. */
+    private val checkInClient = client.newBuilder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(70, TimeUnit.SECONDS)
+        .callTimeout(75, TimeUnit.SECONDS)
+        .build()
     private val mutex = Mutex()
     private val state = MutableStateFlow(GoalSnapshot())
     override val snapshot = state.asStateFlow()
@@ -42,14 +50,14 @@ class CloudGoalRepository(
         check((auth.status.value as? AuthStatus.SignedIn)?.sessionId == sessionId) { "Account session changed" }
     }
 
-    private suspend fun request(path: String, body: JSONObject): JSONObject = withContext(Dispatchers.IO) {
+    private suspend fun request(path: String, body: JSONObject, http: OkHttpClient = client): JSONObject = withContext(Dispatchers.IO) {
         requireSession()
         val token = auth.accessTokenFor(userId)
         val request = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + path)
             .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY)
             .header("Authorization", "Bearer $token")
             .post(body.toString().toRequestBody("application/json".toMediaType())).build()
-        client.newCall(request).execute().use {
+        http.newCall(request).execute().use {
             val raw = it.body?.string().orEmpty()
             if (!it.isSuccessful) {
                 val reason = runCatching { JSONObject(raw).optString("message") }.getOrNull()
@@ -172,7 +180,8 @@ class CloudGoalRepository(
         }
         val json = SnapshotJson.writeEvidence(evidence).put("photo", remotePhoto ?: JSONObject.NULL)
         val result = request(if (occurrence.goal.requireAi) "/functions/v1/complete-checkin" else "/rest/v1/rpc/hopin_complete",
-            JSONObject().put("occurrence_id", occurrenceId).put("evidence", json))
+            JSONObject().put("occurrence_id", occurrenceId).put("evidence", json),
+            if (occurrence.goal.requireAi) checkInClient else client)
         if (result.optBoolean("missing")) return@withLock CompletionResult.MissingOccurrence
         result.optJSONArray("issues")?.let { issues ->
             return@withLock CompletionResult.Rejected(Eligibility((0 until issues.length()).map { CheckInIssue.valueOf(issues.getString(it)) },
@@ -205,7 +214,7 @@ class CloudGoalRepository(
         val request = Request.Builder().url(BuildConfig.SUPABASE_URL.trimEnd('/') + "/storage/v1/object/checkin-photos/$objectPath")
             .header("apikey", BuildConfig.SUPABASE_PUBLISHABLE_KEY).header("Authorization", "Bearer $token")
             .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
-        client.newCall(request).execute().use { if (!it.isSuccessful) throw java.io.IOException("Photo upload failed (${it.code})") }
+        checkInClient.newCall(request).execute().use { if (!it.isSuccessful) throw java.io.IOException("Photo upload failed (${it.code})") }
         uploadedPhotos[path] = objectPath
         auth.cachePhoto(objectPath, bytes)
         android.util.Log.d("HopInCheckIn", "encodeMs=${encoded - started} uploadMs=${android.os.SystemClock.elapsedRealtime() - encoded} originalBytes=${file.length()} sentBytes=${bytes.size}")

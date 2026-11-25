@@ -35,8 +35,9 @@ class CheckInPhotoTest {
             assertEquals(0xD8, bytes[1].toInt() and 0xFF)
             val result = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             try {
-                assertEquals(960, result.width)
-                assertEquals(1280, result.height)
+                assertEquals(480, result.width)
+                assertEquals(640, result.height)
+                assertTrue(bytes.size <= 32_000)
                 val upper = result.getPixel(result.width / 2, result.height / 4)
                 val lower = result.getPixel(result.width / 2, result.height * 3 / 4)
                 assertTrue(Color.red(upper) > Color.blue(upper))
