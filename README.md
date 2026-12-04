@@ -10,7 +10,7 @@ Install the COMP3330 submission build from this release. The phone needs Android
 
 Direct APK: [app-release.apk](https://github.com/gracetyy/HopIn/releases/download/release/app-release.apk)
 
-If HopIn is already on the phone from Android Studio, uninstall that copy first. This release uses a different signing key.
+The same file is included in this repository as `app-release.apk`. If HopIn is already on the phone from Android Studio, uninstall that copy first. This release uses a different signing key.
 
 ## Building from Source
 
