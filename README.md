@@ -2,7 +2,19 @@
 
 Android goal planner with time- and location-based check-ins, optional photo evidence, and progress history.
 
-## Run
+## Install
+
+Install the COMP3330 submission build from this release. The phone needs Android 8.0 or newer.
+
+[Final App Submission](https://github.com/gracetyy/HopIn/releases/tag/release)
+
+Direct APK: [app-release.apk](https://github.com/gracetyy/HopIn/releases/download/release/app-release.apk)
+
+If HopIn is already on the phone from Android Studio, uninstall that copy first. This release uses a different signing key.
+
+## Building from Source
+
+### Run
 
 Open this folder in Android Studio and run the `app` configuration on an Android 8.0+ phone or emulator. Install Android SDK 36 and use JDK 17 or newer.
 
@@ -19,7 +31,7 @@ Home shows the day streak beside the fire icon. The streak increases only when e
 
 A goal can carry a short pledge. The check-in photo share switch defaults to off. Friends can see that choice. The photo stays in the owner's check-in storage. Friends and group members can read it when the switch is on.
 
-## Supabase login setup
+### Supabase login setup
 
 The Android app calls Supabase Auth directly; no GitHub integration is needed. Add these values to the ignored `local.properties` file and rebuild:
 
@@ -67,7 +79,7 @@ After sign-in, HopInApplication stores that user's goals and check-ins in Supaba
 
 The workspace menu on Home switches between English, Traditional Chinese and the device language.
 
-## Structure
+### Structure
 
 - `domain`: schedules, check-in rules, the daily streak, and repository interfaces.
 - `data`: cloud goal storage, the legacy import, friends, and the verification-service adapter.
@@ -77,7 +89,7 @@ The workspace menu on Home switches between English, Traditional Chinese and the
 
 `HopInApplication` wires `CloudGoalRepository` for a signed-in user. Goal radius and window defaults live in `GoalDefaults.kt` and remain editable per goal. The pet screen is the integration point for the rewards/pet feature.
 
-## Photo verification
+### Photo verification
 
 The worker accepts a goal title and photo and returns a visual-consistency assessment. A local goal store calls this worker from the app. A signed-in AI check-in calls the **complete-checkin** Edge Function instead. Deploy `supabase/functions/complete-checkin/index.ts` with JWT verification **on**. Set `VERIFICATION_URL` and `VERIFICATION_KEY` on that function. It sends the stored photo to the worker, saves the verdict, then calls `hopin_complete`.
 
